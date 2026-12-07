@@ -53,3 +53,14 @@ export function formatarTamanhoArquivo(bytes?: number): string {
   }
   return `${valor.toFixed(i > 0 && valor < 10 ? 1 : 0)} ${unidades[i]}`
 }
+
+/** Aceita somente links HTTPS do Drive e dos editores do Google. */
+export function ehLinkDrive(valor: string): boolean {
+  try {
+    const url = new URL(valor)
+    return url.protocol === 'https:' && !url.username && !url.password && !url.port &&
+      (url.hostname === 'drive.google.com' || url.hostname === 'docs.google.com')
+  } catch {
+    return false
+  }
+}

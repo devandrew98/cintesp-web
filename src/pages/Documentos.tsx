@@ -1,3 +1,4 @@
+import { ehLinkDrive } from '@/lib/documentos'
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -99,7 +100,10 @@ export function DocumentosPage() {
     setErroSalvar(null)
     try {
       let arquivoEnviado: Awaited<ReturnType<typeof enviarArquivoDocumento>> | undefined
-      if (dados.arquivo) {
+      if (dados.linkDrive) {
+        if (!ehLinkDrive(dados.linkDrive)) throw new Error('Informe um link HTTPS do Google Drive.')
+        arquivoEnviado = { url: dados.linkDrive, nome: dados.titulo, tipo: 'text/uri-list', tamanho: 0 }
+      } else if (dados.arquivo) {
         setEnviandoArquivo(true)
         arquivoEnviado = await enviarArquivoDocumento(dados.arquivo)
       }
@@ -366,12 +370,12 @@ function DocumentoCard({
         </div>
         <a
           href={documento.arquivoUrl}
-          download={documento.arquivoNome}
+          download={ehLinkDrive(documento.arquivoUrl) ? undefined : documento.arquivoNome}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-brand-600 px-3 text-sm font-medium text-white transition-colors hover:bg-brand-700"
         >
-          <Download className="h-4 w-4" /> Baixar
+          <Download className="h-4 w-4" /> {ehLinkDrive(documento.arquivoUrl) ? 'Abrir no Drive' : 'Baixar'}
         </a>
       </div>
     </div>
