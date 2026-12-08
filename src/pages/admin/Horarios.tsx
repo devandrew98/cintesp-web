@@ -9,30 +9,40 @@ import {
   Sunset,
   Users2,
   CalendarCheck,
+  CalendarDays,
+  List,
   AlertTriangle,
 } from 'lucide-react'
 import { AdminShell } from '@/components/admin/AdminShell'
 import { HorarioEditor } from '@/components/admin/HorarioEditor'
 import { Avatar } from '@/components/ui/Avatar'
 import { Button } from '@/components/ui/Button'
-import { Input } from '@/components/ui/Field'
+import { Field, Input, Select } from '@/components/ui/Field'
 import { StatCard } from '@/components/ui/StatCard'
 import { listarUsuarios, listarTodosHorarios, salvarHorarios } from '@/data/api'
 import {
-  calcularCobertura,
   diasAtivos,
   formatarHoras,
   horasSemanais,
+  ordemDias,
   rotuloDia,
 } from '@/lib/horarios'
 import { cn } from '@/lib/utils'
-import type { HorarioDia } from '@/types'
+import type { BlocoHorario, DiaSemana, HorarioDia, Usuario } from '@/types'
+
+const turnos = [
+  { id: 'manha', nome: 'Manhã', icone: Sun, cor: 'text-amber-700 dark:text-amber-300' },
+  { id: 'tarde', nome: 'Tarde', icone: Sunset, cor: 'text-sky-700 dark:text-sky-300' },
+] as const
+
+type Turno = (typeof turnos)[number]['id']
+type Local = 'arena' | 'home_office'
 
 /**
  * Tela "Administração > Horários".
  *
  * Aqui o administrador enxerga e ajusta os horários de TODA a equipe:
- *   • quadro de cobertura da semana (quantas pessoas por dia/turno);
+ *   • calendário semanal com pesquisadores por dia e turno;
  *   • lista de pesquisadores com dias ativos e carga horária semanal;
  *   • editor do horário de qualquer pessoa (reaproveita o `HorarioEditor`).
  *
@@ -41,11 +51,11 @@ import type { HorarioDia } from '@/types'
 export function AdminHorariosPage() {
   const queryClient = useQueryClient()
 
-  const { data: usuarios = [], isLoading: carregandoUsuarios } = useQuery({
+  const { data: usuarios = [], isLoading: carregandoUsuarios, isError: erroUsuarios } = useQuery({
     queryKey: ['usuarios'],
     queryFn: listarUsuarios,
   })
-  const { data: horariosPorUsuario = {}, isLoading: carregandoHorarios } = useQuery({
+  const { data: horariosPorUsuario = {}, isLoading: carregandoHorarios, isError: erroHorarios } = useQuery({
     queryKey: ['horarios-todos'],
     queryFn: listarTodosHorarios,
   })
@@ -58,31 +68,36 @@ export function AdminHorariosPage() {
   })
 
   const [busca, setBusca] = useState('')
+  const [visao, setVisao] = useState<'calendario' | 'lista'>('calendario')
+  const [dia, setDia] = useState<DiaSemana | ''>('')
+  const [turno, setTurno] = useState<Turno | ''>('')
+  const [local, setLocal] = useState<Local | ''>('')
   const [editandoId, setEditandoId] = useState<string | null>(null)
   // Usado para rolar até o editor quando alguém é selecionado.
   const editorRef = useRef<HTMLDivElement>(null)
 
   const carregando = carregandoUsuarios || carregandoHorarios
+  const erro = erroUsuarios || erroHorarios
+  const diasVisiveis = dia ? [dia] : ordemDias
+  const turnosVisiveis = turno ? turnos.filter((t) => t.id === turno) : turnos
 
   // Apenas usuários ativos entram no planejamento de horários.
   const ativos = useMemo(() => usuarios.filter((u) => u.status === 'ativo'), [usuarios])
 
   const filtrados = useMemo(() => {
     const q = busca.trim().toLowerCase()
-    if (!q) return ativos
-    return ativos.filter(
-      (u) => u.nome.toLowerCase().includes(q) || u.funcao.nome.toLowerCase().includes(q),
-    )
-  }, [ativos, busca])
-
-  // Cobertura da semana, considerando só quem está ativo.
-  const cobertura = useMemo(() => {
-    const apenasAtivos: Record<string, HorarioDia[]> = {}
-    for (const u of ativos) {
-      if (horariosPorUsuario[u.id]) apenasAtivos[u.id] = horariosPorUsuario[u.id]
-    }
-    return calcularCobertura(apenasAtivos)
-  }, [ativos, horariosPorUsuario])
+    return ativos.filter((u) => {
+      if (q && !u.nome.toLowerCase().includes(q) && !u.funcao.nome.toLowerCase().includes(q)) {
+        return false
+      }
+      if (!dia && !turno && !local) return true
+      return (horariosPorUsuario[u.id] ?? []).some((h) =>
+        (!dia || h.dia === dia) && turnos.some(({ id }) =>
+          (!turno || id === turno) && correspondeAoLocal(h[id], local),
+        ),
+      )
+    })
+  }, [ativos, busca, dia, turno, local, horariosPorUsuario])
 
   // Indicadores do topo.
   const semHorario = ativos.filter((u) => diasAtivos(horariosPorUsuario[u.id] ?? []) === 0).length
@@ -92,9 +107,6 @@ export function AdminHorariosPage() {
     const total = comHorario.reduce((s, u) => s + horasSemanais(horariosPorUsuario[u.id] ?? []), 0)
     return total / comHorario.length
   }, [ativos, horariosPorUsuario])
-
-  // Maior cobertura da semana — serve de referência para a barra do gráfico.
-  const picoCobertura = Math.max(1, ...cobertura.flatMap((c) => [c.manha, c.tarde]))
 
   const usuarioEditando = ativos.find((u) => u.id === editandoId) ?? null
 
@@ -132,103 +144,87 @@ export function AdminHorariosPage() {
         />
       </div>
 
-      {/* ---------- Cobertura da semana ---------- */}
-      <section className="card mb-6 p-5">
-        <div className="mb-4">
-          <h2 className="font-semibold text-slate-900 dark:text-white">Cobertura da semana</h2>
-          <p className="text-sm text-slate-500">
-            Quantos pesquisadores estão disponíveis em cada turno. Use para achar buracos na agenda.
-          </p>
-        </div>
-
-        <div className="overflow-x-auto">
-          <div className="grid min-w-[860px] grid-cols-7 gap-3">
-            {cobertura.map((c) => {
-              const vazio = c.manha === 0 && c.tarde === 0
-              return (
-                <div
-                  key={c.dia}
-                  className={cn(
-                    'rounded-xl border p-3 text-center',
-                    vazio
-                      ? 'border-dashed border-slate-200 dark:border-slate-700'
-                      : 'border-slate-200 dark:border-slate-700',
-                  )}
-                >
-                  {/* Nome curto do dia (ex.: "Segunda") */}
-                  <p className="mb-2 truncate text-xs font-semibold uppercase tracking-wide text-slate-400">
-                    {rotuloDia[c.dia].replace('-feira', '')}
-                  </p>
-
-                  <BarraTurno
-                    icone={Sun}
-                    rotulo="Manhã"
-                    valor={c.manha}
-                    pico={picoCobertura}
-                    cor="bg-amber-400"
-                  />
-                  <BarraTurno
-                    icone={Sunset}
-                    rotulo="Tarde"
-                    valor={c.tarde}
-                    pico={picoCobertura}
-                    cor="bg-sky-400"
-                  />
-
-                  {vazio && (
-                    <p className="mt-2 text-[11px] font-medium text-slate-400">Sem cobertura</p>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* ---------- Lista de pesquisadores ---------- */}
       <section className="card mb-6">
-        <header className="flex flex-col gap-3 border-b border-slate-100 p-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="font-semibold text-slate-900 dark:text-white">Horários por pesquisador</h2>
-            <p className="text-sm text-slate-500">Clique em editar para ajustar a semana de alguém.</p>
+        <header className="space-y-4 border-b border-slate-100 p-4 dark:border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-semibold text-slate-900 dark:text-white">Horários da equipe</h2>
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                {visao === 'calendario' ? 'Selecione um pesquisador para editar seu horário.' : 'Consulte a carga semanal e edite os horários individuais.'}
+              </p>
+            </div>
+            <div className="flex gap-2" role="group" aria-label="Visualização">
+              <Button type="button" size="sm" icon={CalendarDays} aria-pressed={visao === 'calendario'}
+                variant={visao === 'calendario' ? 'primary' : 'secondary'} onClick={() => setVisao('calendario')}>
+                Calendário
+              </Button>
+              <Button type="button" size="sm" icon={List} aria-pressed={visao === 'lista'}
+                variant={visao === 'lista' ? 'primary' : 'secondary'} onClick={() => setVisao('lista')}>
+                Lista
+              </Button>
+            </div>
           </div>
-          <div className="relative sm:w-64">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <Input
-              value={busca}
-              onChange={(e) => setBusca(e.target.value)}
-              placeholder="Buscar pesquisador..."
-              className="pl-9"
-            />
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-[minmax(12rem,2fr)_repeat(3,minmax(0,1fr))]">
+            <div className="col-span-2 lg:col-span-1">
+              <Field label="Pesquisador">
+                <span className="relative block">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nome ou função" className="pl-9" />
+                </span>
+              </Field>
+            </div>
+            <Field label="Dia da semana">
+              <Select value={dia} onChange={(e) => setDia(e.target.value as DiaSemana | '')}>
+                <option value="">Todos os dias</option>
+                {ordemDias.map((dia) => <option key={dia} value={dia}>{rotuloDia[dia]}</option>)}
+              </Select>
+            </Field>
+            <Field label="Turno">
+              <Select value={turno} onChange={(e) => setTurno(e.target.value as Turno | '')}>
+                <option value="">Todos os turnos</option>
+                {turnos.map(({ id, nome }) => <option key={id} value={id}>{nome}</option>)}
+              </Select>
+            </Field>
+            <div className="col-span-2 lg:col-span-1">
+              <Field label="Local">
+                <Select value={local} onChange={(e) => setLocal(e.target.value as Local | '')}>
+                  <option value="">Todos os locais</option>
+                  <option value="arena">Presencial</option>
+                  <option value="home_office">Home office</option>
+                </Select>
+              </Field>
+            </div>
           </div>
         </header>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-800">
-              <tr>
-                <th className="px-4 py-3">Pesquisador</th>
-                <th className="px-4 py-3">Dias ativos</th>
-                <th className="px-4 py-3">Carga semanal</th>
-                <th className="px-4 py-3">Semana</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {carregando ? (
+        {carregando || erro || filtrados.length === 0 ? (
+          <p role="status" className="px-4 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
+            {carregando ? 'Carregando horários…' : erro ? 'Não foi possível carregar os horários.' : 'Nenhum pesquisador encontrado com esses filtros.'}
+          </p>
+        ) : visao === 'calendario' ? (
+          <CalendarioHorarios
+            dias={diasVisiveis}
+            turnosVisiveis={turnosVisiveis}
+            pesquisadores={filtrados}
+            horarios={horariosPorUsuario}
+            local={local}
+            editandoId={editandoId}
+            onEditar={abrirEditor}
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-800">
                 <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-slate-400">
-                    Carregando...
-                  </td>
+                  <th className="px-4 py-3">Pesquisador</th>
+                  <th className="px-4 py-3">Dias ativos</th>
+                  <th className="px-4 py-3">Carga semanal</th>
+                  <th className="px-4 py-3">Semana</th>
+                  <th className="px-4 py-3" />
                 </tr>
-              ) : filtrados.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-slate-400">
-                    Nenhum pesquisador encontrado.
-                  </td>
-                </tr>
-              ) : (
-                filtrados.map((u) => {
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {filtrados.map((u) => {
                   const horarios = horariosPorUsuario[u.id] ?? []
                   const dias = diasAtivos(horarios)
                   const horas = horasSemanais(horarios)
@@ -279,11 +275,11 @@ export function AdminHorariosPage() {
                       </td>
                     </tr>
                   )
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       {/* ---------- Editor da pessoa selecionada ---------- */}
@@ -321,34 +317,93 @@ export function AdminHorariosPage() {
   )
 }
 
-/** Barra horizontal de cobertura de um turno (manhã/tarde) de um dia. */
-function BarraTurno({
-  icone: Icone,
-  rotulo,
-  valor,
-  pico,
-  cor,
+function correspondeAoLocal(bloco: BlocoHorario | undefined, local: Local | '') {
+  return bloco?.ativo && (!local || (bloco.local ?? 'arena') === local)
+}
+
+function CalendarioHorarios({
+  dias,
+  turnosVisiveis,
+  pesquisadores,
+  horarios,
+  local,
+  editandoId,
+  onEditar,
 }: {
-  icone: typeof Sun
-  rotulo: string
-  valor: number
-  pico: number
-  cor: string
+  dias: DiaSemana[]
+  turnosVisiveis: ReadonlyArray<(typeof turnos)[number]>
+  pesquisadores: Usuario[]
+  horarios: Record<string, HorarioDia[]>
+  local: Local | ''
+  editandoId: string | null
+  onEditar: (id: string) => void
 }) {
-  const largura = pico > 0 ? Math.round((valor / pico) * 100) : 0
   return (
-    <div className="mb-1.5 text-left" title={`${rotulo}: ${valor} pesquisador(es)`}>
-      <div className="mb-0.5 flex items-center justify-between gap-2 text-[11px] text-slate-500">
-        <span className="flex items-center gap-1">
-          <Icone className="h-3 w-3 shrink-0" />
-          {rotulo}
-        </span>
-        <span className="font-semibold tabular-nums text-slate-700 dark:text-slate-200">
-          {valor}
-        </span>
-      </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-        <div className={cn('h-full rounded-full', cor)} style={{ width: `${largura}%` }} />
+    <div className="overflow-x-auto p-4" role="region" aria-label="Calendário semanal" tabIndex={0}>
+      <div
+        className="grid gap-2"
+        style={{ gridTemplateColumns: `repeat(${dias.length}, minmax(${dias.length > 1 ? '9rem' : '0'}, 1fr))` }}
+      >
+        {dias.map((dia) => (
+          <h3 key={dia} className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-100">
+            {rotuloDia[dia].replace('-feira', '')}
+          </h3>
+        ))}
+        {turnosVisiveis.flatMap(({ id, nome, icone: Icone, cor }) => dias.map((dia) => {
+          const escalados = pesquisadores.flatMap((usuario) => {
+            const bloco = horarios[usuario.id]?.find((h) => h.dia === dia)?.[id]
+            return bloco && correspondeAoLocal(bloco, local) ? [{ usuario, bloco }] : []
+          })
+          const presenciais = escalados.filter(({ bloco }) => bloco.local !== 'home_office').length
+
+          return (
+            <section key={`${dia}-${id}`} aria-label={`${rotuloDia[dia]}, ${nome}`}
+              className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-2 dark:border-slate-800 dark:bg-slate-900">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-1">
+                <h4 className={cn('flex items-center gap-1 text-xs font-semibold', cor)}>
+                  <Icone aria-hidden="true" className="h-3.5 w-3.5" />
+                  {nome}
+                </h4>
+                <span className="text-xs tabular-nums text-slate-600 dark:text-slate-400">
+                  {local === 'home_office' ? `${escalados.length} remotos` : `${presenciais} no lab`}
+                </span>
+              </div>
+              {escalados.length === 0 ? (
+                <p className="px-1 py-3 text-xs text-slate-500 dark:text-slate-400">Sem escala</p>
+              ) : (
+                <ul className={cn(
+                  'grid max-h-72 gap-1.5 overflow-y-auto p-0.5',
+                  dias.length === 1 && 'sm:grid-cols-2 lg:grid-cols-3',
+                )}>
+                  {escalados.map(({ usuario, bloco }) => (
+                    <li key={usuario.id}>
+                      <button
+                        type="button"
+                        onClick={() => onEditar(usuario.id)}
+                        aria-label={`Editar horário de ${usuario.nome}`}
+                        className={cn(
+                          'flex w-full items-center gap-2 rounded-lg border px-1.5 py-2 text-left transition-colors hover:border-brand-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500',
+                          editandoId === usuario.id
+                            ? 'border-brand-500 bg-brand-50 dark:bg-brand-500/15'
+                            : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800',
+                        )}
+                      >
+                        <Avatar nome={usuario.nome} fotoUrl={usuario.fotoUrl} size="sm" className="h-6 w-6 text-[10px]" />
+                        <span className="min-w-0">
+                          <span className="block break-words text-xs font-medium text-slate-900 dark:text-slate-100">{usuario.nome}</span>
+                          <span className="block text-[11px] tabular-nums text-slate-600 dark:text-slate-400">{bloco.inicio}–{bloco.fim}</span>
+                          {bloco.local === 'home_office' && (
+                            <span className="block text-[11px] font-medium text-violet-700 dark:text-violet-300">Home office</span>
+                          )}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )
+        }))}
       </div>
     </div>
   )
@@ -359,12 +414,11 @@ function BarraTurno({
  * em manhã (cima) e tarde (baixo). Verde = disponível.
  */
 function MiniSemana({ horarios }: { horarios: HorarioDia[] }) {
-  const dias = ['segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado', 'domingo'] as const
   const iniciais = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D']
 
   return (
     <div className="flex gap-1">
-      {dias.map((dia, i) => {
+      {ordemDias.map((dia, i) => {
         const h = horarios.find((x) => x.dia === dia)
         return (
           <div
