@@ -72,7 +72,7 @@ export function AbaAssinaturasAdmin({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600 dark:bg-slate-800 dark:text-slate-300">
         <span>
           Suba o termo em PDF, posicione as assinaturas e escolha o pesquisador. O documento aparece só na conta
-          dele, em <strong>Assinar documentos</strong>.
+          dele, em <strong>Assinaturas e Relatórios</strong>.
         </span>
         <Button variant="secondary" icon={PenLine} onClick={() => setEditandoAssinatura(true)} disabled={!perfil}>
           {minhaAssinatura ? 'Minha assinatura' : 'Criar minha assinatura'}

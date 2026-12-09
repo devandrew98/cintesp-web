@@ -21,6 +21,10 @@ import { AssinarDocumentosPage } from '@/pages/AssinarDocumentos'
 const InventarioPage = lazy(() => import('@/pages/Inventario').then((m) => ({ default: m.InventarioPage })))
 import { AbrirChamadoPage } from '@/pages/AbrirChamado'
 import { ChamadosAdminPage } from '@/pages/admin/ChamadosAdmin'
+import { AdminRelatoriosPage } from '@/pages/admin/Relatorios'
+import { AdminRelatorioNovoPage } from '@/pages/admin/RelatorioNovo'
+import { AdminRelatorioDetalhePage } from '@/pages/admin/RelatorioDetalhe'
+import { PreencherRelatorioPage } from '@/pages/PreencherRelatorio'
 import { AdminConsignadosPage } from '@/pages/admin/Consignados'
 import { AreaDeTrabalhoPage } from '@/pages/AreaDeTrabalho'
 import { QuadroPage } from '@/pages/Quadro'
@@ -103,6 +107,7 @@ export default function App() {
           <Route path="/meu-acesso" element={<MeuAcessoPage />} />
           <Route path="/ranking" element={<RankingPage />} />
           <Route path="/assinar-documentos" element={<AssinarDocumentosPage />} />
+          <Route path="/assinar-documentos/relatorio/:envioId" element={<PreencherRelatorioPage />} />
           <Route path="/qr-acesso" element={<RequirePermissao permissao="registrar_ponto"><QrAcessoPage /></RequirePermissao>} />
           <Route path="/agendamentos" element={<RequireAvaliador><AgendamentosAvaliadorPage /></RequireAvaliador>} />
           <Route path="/busca" element={<BuscaPage />} />
@@ -113,6 +118,9 @@ export default function App() {
         {/* Administração */}
         <Route path="/admin/chamados" element={<RequireAdmin><ChamadosAdminPage /></RequireAdmin>} />
         <Route path="/admin/consignados" element={<RequireAdmin><AdminConsignadosPage /></RequireAdmin>} />
+        <Route path="/admin/relatorios" element={<RequireAdmin><AdminRelatoriosPage /></RequireAdmin>} />
+        <Route path="/admin/relatorios/novo" element={<RequireAdmin><AdminRelatorioNovoPage /></RequireAdmin>} />
+        <Route path="/admin/relatorios/:id" element={<RequireAdmin><AdminRelatorioDetalhePage /></RequireAdmin>} />
         <Route path="/admin/pesquisadores" element={<RequireAdmin><AdminPesquisadoresPage /></RequireAdmin>} />
         {/* Rotas antigas, agora unificadas em "Pesquisadores" (mantidas p/ links salvos) */}
         <Route path="/admin/usuarios" element={<RequireAdmin><AdminUsuariosPage /></RequireAdmin>} />

@@ -4,6 +4,7 @@ import { Download, FileSignature, Loader2, PenLine, CheckCircle2 } from 'lucide-
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { AssinaturaPreview } from '@/components/assinatura/AssinaturaPreview'
+import { SecaoRelatoriosPesquisador } from '@/components/relatorios/SecaoRelatoriosPesquisador'
 import { AssinarDocumentoModal } from '@/components/assinaturas/AssinarDocumentoModal'
 import { MinhaAssinaturaModal } from '@/components/assinaturas/MinhaAssinaturaModal'
 import { useMinhaAssinatura } from '@/components/assinaturas/useMinhaAssinatura'
@@ -47,9 +48,11 @@ export function AssinarDocumentosPage() {
   return (
     <div>
       <PageHeader
-        title="Assinar documentos"
-        subtitle="Termos de empréstimo e outros documentos que precisam da sua assinatura."
+        title="Assinaturas e Relatórios"
+        subtitle="Relatórios para preencher e documentos que precisam da sua assinatura."
       />
+
+      <SecaoRelatoriosPesquisador pesquisadorId={perfil?.id} />
 
       {/* Minha assinatura */}
       <div className="card mb-6 p-5">

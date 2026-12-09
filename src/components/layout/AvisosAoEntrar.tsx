@@ -1,12 +1,13 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Cake, CalendarClock, ExternalLink, MapPin, Timer, Video } from 'lucide-react'
+import { Cake, CalendarClock, ClipboardList, ExternalLink, MapPin, Timer, Video } from 'lucide-react'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { listarRegistrosPonto } from '@/data/ponto'
 import { listarEventosEquipe } from '@/data/agendaEquipe'
 import { listarAvisos, listarUsuarios } from '@/data/api'
+import { listarEnviosRelatorio, listarModelosRelatorio } from '@/data/relatorios'
 import { usePermissoes } from '@/hooks/usePermissoes'
 import { acessoEsquecidoAberto } from '@/lib/acessoAberto'
 import { euParticipo, ocorrenciasNoPeriodo, rotuloQuando } from '@/lib/agendaEquipe'
@@ -88,6 +89,18 @@ export function AvisosAoEntrar() {
   const { data: avisos = [] } = useQuery({ queryKey: ['avisos'], queryFn: listarAvisos, enabled: Boolean(uid) })
   const { data: usuarios = [] } = useQuery({ queryKey: ['usuarios'], queryFn: listarUsuarios, enabled: Boolean(uid) })
 
+  // Relatórios que o próprio usuário ainda precisa preencher.
+  const { data: relModelos = [] } = useQuery({ queryKey: ['relatorio-modelos'], queryFn: listarModelosRelatorio, enabled: Boolean(uid) })
+  const { data: relEnvios = [] } = useQuery({ queryKey: ['relatorio-envios'], queryFn: listarEnviosRelatorio, enabled: Boolean(uid) })
+  const relPendentes = useMemo(
+    () =>
+      relEnvios
+        .filter((e) => e.pesquisadorId === uid && e.status === 'pendente')
+        .map((e) => ({ envio: e, modelo: relModelos.find((m) => m.id === e.modeloId) }))
+        .filter((x) => x.modelo && !x.modelo.encerrado),
+    [relEnvios, relModelos, uid],
+  )
+
   // Quem faz aniversário HOJE (mês-dia da data de nascimento = hoje).
   const aniversariantesHoje = useMemo(() => usuarios.filter((u) => u.status === 'ativo' && u.dataNascimento && u.dataNascimento.slice(5, 10) === hoje.slice(5, 10)), [usuarios, hoje])
 
@@ -115,6 +128,48 @@ export function AvisosAoEntrar() {
   const nunca = (chaves: string[]) => {
     chaves.forEach((c) => ocultar(uid, c))
     forcar((n) => n + 1)
+  }
+
+  // ---- 0) relatórios para preencher ----
+  const relVisiveis = relPendentes.filter((x) => visivel(`relatorio:${x.envio.id}`))
+  if (relVisiveis.length > 0) {
+    const chaves = relVisiveis.map((x) => `relatorio:${x.envio.id}`)
+    return (
+      <Modal
+        open
+        onClose={() => adiar(chaves)}
+        title={
+          <span className="flex items-center gap-2.5">
+            <Icone tom="bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400">
+              <ClipboardList className="h-5 w-5" />
+            </Icone>
+            {relVisiveis.length === 1 ? 'Você tem um relatório para preencher' : `Você tem ${relVisiveis.length} relatórios para preencher`}
+          </span>
+        }
+        footer={
+          <Rodape
+            onEntendi={() => adiar(chaves)}
+            onNunca={() => nunca(chaves)}
+            extra={
+              <Link to="/assinar-documentos" onClick={() => adiar(chaves)} className="w-full sm:w-auto">
+                <Button variant="secondary" className="w-full">
+                  Preencher agora
+                </Button>
+              </Link>
+            }
+          />
+        }
+      >
+        <ul className="space-y-2 text-sm text-slate-700 dark:text-slate-200">
+          {relVisiveis.map((x) => (
+            <li key={x.envio.id} className="rounded-xl border border-slate-200 p-3 font-medium dark:border-slate-700">
+              {x.modelo!.titulo}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 text-xs text-slate-400">Está em “Assinaturas e Relatórios”, no menu.</p>
+      </Modal>
+    )
   }
 
   // ---- 1) acesso esquecido aberto ----

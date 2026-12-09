@@ -213,7 +213,7 @@ export function NovoConsignadoModal({
               </span>
               <span className="mt-0.5 block text-xs text-slate-400">
                 O termo é gerado com os dados acima, já sai com a sua assinatura e aparece só na conta de quem
-                recebe, em “Assinar documentos”.
+                recebe, em “Assinaturas e Relatórios”.
               </span>
             </span>
           </label>
