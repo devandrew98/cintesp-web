@@ -14,6 +14,10 @@ interface AuthContextValue {
   carregando: boolean
   entrar: (email: string, senha: string) => Promise<{ error?: string }>
   cadastrar: (email: string, senha: string, nome: string) => Promise<{ error?: string }>
+  /** Manda o e-mail com o link para criar uma nova senha. */
+  recuperarSenha: (email: string) => Promise<{ error?: string }>
+  /** Define a nova senha (usuário já dentro do link de recuperação). */
+  redefinirSenha: (senha: string) => Promise<{ error?: string }>
   sair: () => Promise<void>
 }
 
@@ -54,6 +58,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: error?.message }
   }
 
+  async function recuperarSenha(email: string) {
+    if (!supabase) return {}
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/redefinir-senha`,
+    })
+    return { error: error?.message }
+  }
+
+  async function redefinirSenha(senha: string) {
+    if (!supabase) return {}
+    const { error } = await supabase.auth.updateUser({ password: senha })
+    return { error: error?.message }
+  }
+
   async function sair() {
     if (!supabase) return
     await supabase.auth.signOut()
@@ -61,7 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ session, user: session?.user ?? null, carregando, entrar, cadastrar, sair }}
+      value={{ session, user: session?.user ?? null, carregando, entrar, cadastrar, recuperarSenha, redefinirSenha, sair }}
     >
       {children}
     </AuthContext.Provider>

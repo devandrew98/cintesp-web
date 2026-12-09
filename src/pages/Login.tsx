@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { Loader2, LogIn, UserPlus, CheckCircle2 } from 'lucide-react'
+import { Loader2, LogIn, Mail, UserPlus, CheckCircle2 } from 'lucide-react'
 import { BrandLogo } from '@/components/layout/BrandLogo'
 import { Button } from '@/components/ui/Button'
 import { Field, Input } from '@/components/ui/Field'
@@ -14,12 +14,12 @@ import { useAuth } from '@/store/auth'
  * redireciona direto para a home.
  */
 export function LoginPage() {
-  const { session, entrar, cadastrar } = useAuth()
+  const { session, entrar, cadastrar, recuperarSenha } = useAuth()
   const navigate = useNavigate()
   const location = useLocation() as { state?: { from?: string } }
   const destino = location.state?.from || '/'
 
-  const [modo, setModo] = useState<'entrar' | 'cadastrar'>('entrar')
+  const [modo, setModo] = useState<'entrar' | 'cadastrar' | 'recuperar'>('entrar')
   const [nome, setNome] = useState('')
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
@@ -36,7 +36,11 @@ export function LoginPage() {
     setOk(null)
     setEnviando(true)
     try {
-      if (modo === 'entrar') {
+      if (modo === 'recuperar') {
+        const { error } = await recuperarSenha(email.trim())
+        if (error) return setErro(traduzErro(error))
+        setOk('Se este e-mail tiver cadastro, você vai receber um link para criar uma nova senha. Confira também o spam.')
+      } else if (modo === 'entrar') {
         const { error } = await entrar(email.trim(), senha)
         if (error) return setErro(traduzErro(error))
         navigate(destino, { replace: true })
@@ -63,12 +67,14 @@ export function LoginPage() {
 
         <div className="card p-6">
           <h1 className="text-lg font-bold text-slate-900 dark:text-white">
-            {modo === 'entrar' ? 'Entrar' : 'Criar conta'}
+            {modo === 'entrar' ? 'Entrar' : modo === 'recuperar' ? 'Recuperar senha' : 'Criar conta'}
           </h1>
           <p className="mb-5 text-sm text-slate-500">
             {modo === 'entrar'
               ? 'Acesse o quadro de pesquisadores do CINTESP.'
-              : 'Crie seu acesso. O primeiro cadastro vira Administrador.'}
+              : modo === 'recuperar'
+                ? 'Informe seu e-mail e enviaremos um link para criar uma nova senha.'
+                : 'Crie seu acesso. O primeiro cadastro vira Administrador.'}
           </p>
 
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -92,6 +98,7 @@ export function LoginPage() {
                 autoComplete="email"
               />
             </Field>
+            {modo !== 'recuperar' && (
             <Field label="Senha">
               <Input
                 required
@@ -103,6 +110,20 @@ export function LoginPage() {
                 minLength={6}
               />
             </Field>
+            )}
+            {modo === 'entrar' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setModo('recuperar')
+                  setErro(null)
+                  setOk(null)
+                }}
+                className="-mt-2 block text-sm font-medium text-brand-600 hover:underline"
+              >
+                Esqueci minha senha
+              </button>
+            )}
 
             {erro && (
               <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-500/10 dark:text-red-300">
@@ -119,13 +140,15 @@ export function LoginPage() {
             <Button
               type="submit"
               disabled={enviando}
-              icon={enviando ? undefined : modo === 'entrar' ? LogIn : UserPlus}
+              icon={enviando ? undefined : modo === 'entrar' ? LogIn : modo === 'recuperar' ? Mail : UserPlus}
               className="w-full"
             >
               {enviando ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : modo === 'entrar' ? (
                 'Entrar'
+              ) : modo === 'recuperar' ? (
+                'Enviar link'
               ) : (
                 'Criar conta'
               )}
@@ -133,7 +156,18 @@ export function LoginPage() {
           </form>
 
           <div className="mt-4 text-center text-sm text-slate-500">
-            {modo === 'entrar' ? (
+            {modo === 'recuperar' ? (
+              <button
+                onClick={() => {
+                  setModo('entrar')
+                  setErro(null)
+                  setOk(null)
+                }}
+                className="font-medium text-brand-600 hover:underline"
+              >
+                Voltar para entrar
+              </button>
+            ) : modo === 'entrar' ? (
               <>
                 Ainda não tem conta?{' '}
                 <button
@@ -184,6 +218,9 @@ function traduzErro(msg: string): string {
   }
   if (m.includes('invalid login credentials')) return 'E-mail ou senha incorretos.'
   // Limite do serviço de e-mail do Supabase (envio de confirmação).
+  if (m.includes('for security purposes') || m.includes('over_email_send_rate_limit')) {
+    return 'Aguarde um minuto antes de pedir outro link.'
+  }
   if (m.includes('rate limit')) {
     return (
       'Muitos e-mails de confirmação em pouco tempo. Peça ao administrador para ' +

@@ -4,6 +4,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { RequireAuth } from '@/components/auth/RequireAuth'
 import { RequireLiberado } from '@/components/auth/RequireLiberado'
 import { LoginPage } from '@/pages/Login'
+import { RedefinirSenhaPage } from '@/pages/RedefinirSenha'
 import { PontoPage } from '@/pages/Ponto'
 import { RegistrarPontoPage } from '@/pages/RegistrarPonto'
 import { QrAcessoPage } from '@/pages/QrAcesso'
@@ -54,6 +55,7 @@ export default function App() {
     <Routes>
       {/* Rota pública de autenticação */}
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/redefinir-senha" element={<RedefinirSenhaPage />} />
 
       {/* Autoatendimento do ponto pelo celular: PÚBLICA de propósito — o
           pesquisador lê o QR com a câmera, geralmente sem sessão no app.
