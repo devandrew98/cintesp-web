@@ -256,11 +256,11 @@ function CartaoRegistro({
   return (
     <div className={cn('card relative flex flex-col overflow-hidden transition-colors', marcado && 'ring-2 ring-brand-500')}>
       <button type="button" onClick={onAbrir} className="flex flex-1 flex-col text-left">
-        <div className="relative aspect-[16/9] w-full bg-slate-100 dark:bg-slate-800">
+        <div className="relative aspect-[16/9] w-full shrink-0 overflow-hidden bg-slate-100 dark:bg-slate-800">
           {capa ? (
-            <img src={capa} alt="" loading="lazy" className="h-full w-full object-cover" />
+            <img src={capa} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
           ) : (
-            <span className="flex h-full items-center justify-center text-slate-300 dark:text-slate-600">
+            <span className="absolute inset-0 flex items-center justify-center text-slate-300 dark:text-slate-600">
               <Handshake className="h-10 w-10" />
             </span>
           )}
