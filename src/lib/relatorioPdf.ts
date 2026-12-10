@@ -3,6 +3,7 @@ import autoTable from 'jspdf-autotable'
 import JSZip from 'jszip'
 import { PDFDocument } from 'pdf-lib'
 import { carregarPapelTimbrado, MARGEM } from '@/lib/consignadoPdf'
+import { LARGURA_ASSINATURA_PADRAO, type PosicaoAssinatura } from '@/lib/assinaturaPdf'
 import type { ImagemRelatorio } from '@/lib/imagem'
 import {
   formatarValor,
@@ -18,7 +19,7 @@ import {
 /**
  * PDF do relatório preenchido, no papel timbrado do CINTESP.Br (mesmo fundo do
  * termo de empréstimo). Termina com "Local e data" e as linhas de assinatura —
- * deixando espaço em branco acima delas para o carimbo do assinador.iti.br.
+ * deixando espaço em branco acima delas para o carimbo da assinatura do CINTESP.
  */
 
 const AZUL: [number, number, number] = [0, 31, 62]
@@ -42,7 +43,19 @@ function desenharFoto(doc: jsPDF, img: ImagemRelatorio, x: number, y: number, w:
   doc.addImage(img.bytes, 'JPEG', x + (w - iw) / 2, y + (h - ih) / 2, iw, ih, undefined, 'FAST')
 }
 
+/** Onde ficam as duas linhas de assinatura no PDF (frações da página; `base` = a assinatura "senta" na linha). */
+export interface PosicoesAssinaturaRelatorio {
+  esquerda: PosicaoAssinatura
+  direita: PosicaoAssinatura
+}
+
 export async function gerarPdfRelatorio(dados: DadosPdfRelatorio): Promise<Uint8Array> {
+  return (await gerarPdfRelatorioComPosicoes(dados)).bytes
+}
+
+export async function gerarPdfRelatorioComPosicoes(
+  dados: DadosPdfRelatorio,
+): Promise<{ bytes: Uint8Array; posicoes: PosicoesAssinaturaRelatorio }> {
   const papel = await carregarPapelTimbrado()
   const doc = new jsPDF({ unit: 'pt', format: 'a4' })
   const pageW = doc.internal.pageSize.getWidth()
@@ -186,7 +199,7 @@ export async function gerarPdfRelatorio(dados: DadosPdfRelatorio): Promise<Uint8
   doc.setTextColor(...TEXTO)
   doc.text(`${dados.local ?? 'Uberlândia, MG'} / ${dataExtenso}`, MARGEM.left + larguraLbl, y)
 
-  y += 78 // espaço para o carimbo do assinador.iti.br
+  y += 78 // espaço para o carimbo da assinatura
   const colW = (contentW - 30) / 2
   doc.setDrawColor(...TEXTO)
   doc.setLineWidth(0.6)
@@ -198,7 +211,16 @@ export async function gerarPdfRelatorio(dados: DadosPdfRelatorio): Promise<Uint8
   doc.text(dados.modelo.rotuloAssinatura1, MARGEM.left + colW / 2, y + 13, { align: 'center' })
   doc.text(dados.modelo.rotuloAssinatura2, MARGEM.right - colW / 2, y + 13, { align: 'center' })
 
-  return new Uint8Array(doc.output('arraybuffer'))
+  // Posição das assinaturas: centralizadas em cada coluna, assentadas sobre a linha.
+  const pagina = doc.getNumberOfPages()
+  const larguraAss = LARGURA_ASSINATURA_PADRAO * pageW
+  const sobra = (colW - larguraAss) / 2
+  const posicoes: PosicoesAssinaturaRelatorio = {
+    esquerda: { pagina, x: (MARGEM.left + sobra) / pageW, y: (y - 3) / pageH, largura: LARGURA_ASSINATURA_PADRAO, base: true },
+    direita: { pagina, x: (MARGEM.right - colW + sobra) / pageW, y: (y - 3) / pageH, largura: LARGURA_ASSINATURA_PADRAO, base: true },
+  }
+
+  return { bytes: new Uint8Array(doc.output('arraybuffer')), posicoes }
 }
 
 function desenharTabela(

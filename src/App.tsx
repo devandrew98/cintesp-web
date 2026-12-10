@@ -27,6 +27,8 @@ import { AdminRelatorioNovoPage } from '@/pages/admin/RelatorioNovo'
 import { AdminRelatorioDetalhePage } from '@/pages/admin/RelatorioDetalhe'
 import { AdminRelatorioEditarPage } from '@/pages/admin/RelatorioEditar'
 import { PreencherRelatorioPage } from '@/pages/PreencherRelatorio'
+import { AssinarRelatorioPage } from '@/pages/AssinarRelatorio'
+import { AdminRelatorioAssinarPage } from '@/pages/admin/RelatorioAssinar'
 import { VisualizarRelatorioPage } from '@/pages/VisualizarRelatorio'
 import { AdminConsignadosPage } from '@/pages/admin/Consignados'
 import { AreaDeTrabalhoPage } from '@/pages/AreaDeTrabalho'
@@ -112,6 +114,7 @@ export default function App() {
           <Route path="/ranking" element={<RankingPage />} />
           <Route path="/assinar-documentos" element={<AssinarDocumentosPage />} />
           <Route path="/assinar-documentos/relatorio/:envioId" element={<PreencherRelatorioPage />} />
+          <Route path="/assinar-documentos/relatorio/:envioId/assinar" element={<AssinarRelatorioPage />} />
           <Route path="/assinar-documentos/relatorio/:envioId/visualizar" element={<VisualizarRelatorioPage />} />
           <Route path="/qr-acesso" element={<RequirePermissao permissao="registrar_ponto"><QrAcessoPage /></RequirePermissao>} />
           <Route path="/agendamentos" element={<RequireAvaliador><AgendamentosAvaliadorPage /></RequireAvaliador>} />
@@ -125,6 +128,7 @@ export default function App() {
         <Route path="/admin/consignados" element={<RequireAdmin><AdminConsignadosPage /></RequireAdmin>} />
         <Route path="/admin/relatorios" element={<RequireAdmin><AdminRelatoriosPage /></RequireAdmin>} />
         <Route path="/admin/relatorios/novo" element={<RequireAdmin><AdminRelatorioNovoPage /></RequireAdmin>} />
+        <Route path="/admin/relatorios/:id/assinar/:envioId" element={<RequireAdmin><AdminRelatorioAssinarPage /></RequireAdmin>} />
         <Route path="/admin/relatorios/:id/editar" element={<RequireAdmin><AdminRelatorioEditarPage /></RequireAdmin>} />
         <Route path="/admin/relatorios/:id" element={<RequireAdmin><AdminRelatorioDetalhePage /></RequireAdmin>} />
         <Route path="/admin/pesquisadores" element={<RequireAdmin><AdminPesquisadoresPage /></RequireAdmin>} />

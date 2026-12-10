@@ -1,15 +1,13 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, ClipboardList, Download, Eye, Loader2, Pencil } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { CheckCircle2, ClipboardList, Download, Eye, Loader2, Pencil, PenLine } from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
-import { BotaoAbrirIti, BotaoEnviarPdf, PassosAssinaturaIti } from './AssinaturaIti'
 import { baixarRelatorio } from './baixar'
 import { listarUsuarios } from '@/data/api'
 import {
   baixarPdfAssinadoRelatorio,
-  enviarPdfAssinadoRelatorio,
   listarEnviosRelatorio,
   listarModelosRelatorio,
   type EnvioRelatorio,
@@ -20,7 +18,6 @@ import { mensagemErro } from '@/lib/utils'
 
 /** "Assinaturas e Relatórios": relatórios que o pesquisador precisa preencher e os já enviados. */
 export function SecaoRelatoriosPesquisador({ pesquisadorId }: { pesquisadorId?: string }) {
-  const qc = useQueryClient()
   const { data: modelos = [], isLoading: l1 } = useQuery({ queryKey: ['relatorio-modelos'], queryFn: listarModelosRelatorio })
   const { data: envios = [], isLoading: l2 } = useQuery({ queryKey: ['relatorio-envios'], queryFn: listarEnviosRelatorio })
   const { data: usuarios = [] } = useQuery({ queryKey: ['usuarios'], queryFn: listarUsuarios })
@@ -35,12 +32,6 @@ export function SecaoRelatoriosPesquisador({ pesquisadorId }: { pesquisadorId?: 
     const m = modeloDe(e)
     return Boolean(m && m.campos.some((c) => c.tipo !== 'secao' && !(c.id in e.respostas)))
   }
-
-  const subir = useMutation({
-    mutationFn: ({ id, bytes }: { id: string; bytes: Uint8Array }) => enviarPdfAssinadoRelatorio(id, 'pesquisador', bytes),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['relatorio-envios'] }),
-    onError: (e) => setErro(mensagemErro(e)),
-  })
 
   async function baixar(e: EnvioRelatorio) {
     setErro(null)
@@ -118,12 +109,17 @@ export function SecaoRelatoriosPesquisador({ pesquisadorId }: { pesquisadorId?: 
                       <p className="font-medium text-slate-800 dark:text-slate-100">{m.titulo}</p>
                       <p className="text-xs text-slate-400">Enviado em {e.enviadoEm ? new Date(e.enviadoEm).toLocaleString('pt-BR') : '—'}</p>
                       <div className="mt-1 flex flex-wrap gap-1.5">
-                        {e.assinadoPesquisador ? <Badge tone="green">Assinado por você</Badge> : <Badge tone="slate">Sem assinatura gov.br</Badge>}
+                        {e.assinadoPesquisador ? <Badge tone="green">Assinado por você</Badge> : <Badge tone="amber">Falta assinar</Badge>}
                         {e.assinadoFinal && <Badge tone="blue">Assinado pela coordenação</Badge>}
                         {!e.assinadoFinal && !m.encerrado && temCamposNovos(e) && <Badge tone="amber">Há campos novos para preencher</Badge>}
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                      {!e.assinadoFinal && (
+                        <Link to={`/assinar-documentos/relatorio/${e.id}/assinar`}>
+                          <Button icon={PenLine}>{e.assinadoPesquisador ? 'Assinar de novo' : 'Revisar e Assinar'}</Button>
+                        </Link>
+                      )}
                       <Link to={`/assinar-documentos/relatorio/${e.id}/visualizar`}>
                         <Button variant="secondary" icon={Eye}>
                           Visualizar
@@ -146,28 +142,6 @@ export function SecaoRelatoriosPesquisador({ pesquisadorId }: { pesquisadorId?: 
                       )}
                     </div>
                   </div>
-                  {!e.assinadoFinal && (
-                    <details className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
-                      <summary className="cursor-pointer text-sm font-medium text-slate-600 dark:text-slate-300">
-                        Assinar com gov.br (assinador.iti.br)
-                      </summary>
-                      <div className="mt-3 space-y-3">
-                        <PassosAssinaturaIti quem="pesquisador" />
-                        <div className="flex flex-wrap gap-2">
-                          <BotaoAbrirIti />
-                          <BotaoEnviarPdf
-                            rotulo={e.assinadoPesquisador ? 'Substituir PDF assinado' : 'Enviar PDF assinado'}
-                            ocupado={subir.isPending}
-                            onArquivo={(bytes) => {
-                              setErro(null)
-                              subir.mutate({ id: e.id, bytes })
-                            }}
-                            onErro={setErro}
-                          />
-                        </div>
-                      </div>
-                    </details>
-                  )}
                   {e.assinadoFinal && (
                     <Button variant="secondary" icon={Download} onClick={() => baixarAssinado(e, 'final')}>
                       Baixar versão final assinada

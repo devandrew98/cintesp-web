@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { PdfPaginaViewer } from '@/components/assinaturas/PdfPaginaViewer'
 import { baixarRelatorio, pdfDoEnvio } from '@/components/relatorios/baixar'
-import { listarEnviosRelatorio, listarModelosRelatorio } from '@/data/relatorios'
+import { baixarPdfAssinadoRelatorio, listarEnviosRelatorio, listarModelosRelatorio } from '@/data/relatorios'
 import { usePermissoes } from '@/hooks/usePermissoes'
 import { mensagemErro } from '@/lib/utils'
 
@@ -27,14 +27,17 @@ export function VisualizarRelatorioPage() {
   useEffect(() => {
     if (!modelo || !envio) return
     let cancelado = false
-    pdfDoEnvio(modelo, { ...envio, pesquisadorNome: perfil?.nome ?? envio.pesquisadorNome })
+    // Já assinado? Mostra o arquivo assinado (o mesmo que será baixado); senão, o documento gerado agora.
+    const versao = envio.assinadoFinal ? 'final' : envio.assinadoPesquisador ? 'pesquisador' : null
+    const gerar = () => pdfDoEnvio(modelo, { ...envio, pesquisadorNome: perfil?.nome ?? envio.pesquisadorNome })
+    ;(versao ? baixarPdfAssinadoRelatorio(envio.id, versao).catch(gerar) : gerar())
       .then((b) => !cancelado && setBytes(b))
       .catch((e) => setErro(mensagemErro(e)))
     return () => {
       cancelado = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modelo?.id, envio?.id, envio?.enviadoEm])
+  }, [modelo?.id, envio?.id, envio?.enviadoEm, envio?.assinadoPesquisador, envio?.assinadoFinal])
 
   if (l1 || l2) return <Loader2 className="mx-auto mt-10 h-6 w-6 animate-spin text-brand-600" />
   if (!modelo || !envio) {

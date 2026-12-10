@@ -1,5 +1,5 @@
 import { baixarArquivo } from '@/lib/assinaturaPdf'
-import { gerarPdfRelatorio, zipDePdfs } from '@/lib/relatorioPdf'
+import { gerarPdfRelatorio, gerarPdfRelatorioComPosicoes, zipDePdfs } from '@/lib/relatorioPdf'
 import { caminhosDeFotos, limparRespostas, nomeArquivoRelatorio, type ModeloRelatorio } from '@/lib/relatorios'
 import { baixarFotoRelatorio, type EnvioRelatorio } from '@/data/relatorios'
 import { miniaturaJpeg, type ImagemRelatorio } from '@/lib/imagem'
@@ -18,13 +18,22 @@ async function carregarFotosDoEnvio(modelo: ModeloRelatorio, envio: EnvioRelator
   return mapa
 }
 
-export async function pdfDoEnvio(modelo: ModeloRelatorio, envio: EnvioRelatorio) {
-  return gerarPdfRelatorio({
+async function dadosDoEnvio(modelo: ModeloRelatorio, envio: EnvioRelatorio) {
+  return {
     modelo,
     respostas: envio.respostas,
     data: envio.enviadoEm ? new Date(envio.enviadoEm) : new Date(),
     fotos: await carregarFotosDoEnvio(modelo, envio),
-  })
+  }
+}
+
+export async function pdfDoEnvio(modelo: ModeloRelatorio, envio: EnvioRelatorio) {
+  return gerarPdfRelatorio(await dadosDoEnvio(modelo, envio))
+}
+
+/** PDF + onde ficam as linhas de assinatura (para a assinatura do CINTESP). */
+export async function pdfDoEnvioComPosicoes(modelo: ModeloRelatorio, envio: EnvioRelatorio) {
+  return gerarPdfRelatorioComPosicoes(await dadosDoEnvio(modelo, envio))
 }
 
 export async function baixarRelatorio(modelo: ModeloRelatorio, envio: EnvioRelatorio) {

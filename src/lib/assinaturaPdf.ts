@@ -38,7 +38,7 @@ function escapar(s: string): string {
  */
 export async function gerarImagemAssinatura(
   dados: DadosAssinatura,
-  papel: 'Emprestante' | 'Pesquisador',
+  papel: 'Emprestante' | 'Pesquisador' | 'Coordenação',
   quando: Date,
   codigoDocumento: string,
 ): Promise<{ dataUri: string; largura: number; altura: number }> {
