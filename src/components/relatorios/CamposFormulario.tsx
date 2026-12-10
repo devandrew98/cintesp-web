@@ -2,6 +2,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Field, Input, Select, Textarea } from '@/components/ui/Field'
 import { FotosInput, FotosLeitura } from './Fotos'
+import { contarLinhas } from '@/lib/linhasTexto'
 import {
   formatarValor,
   juntarPeriodo,
@@ -96,7 +97,9 @@ export function CamposFormulario({
         const v = respostas[c.id]
         const texto = typeof v === 'string' ? v : ''
         const rotulo = c.obrigatorio ? `${c.rotulo} *` : c.rotulo
-        const dica = c.ajuda || (c.tipo === 'textoLongo' && c.maxLinhas ? `Máximo ${c.maxLinhas} linhas.` : undefined)
+        const usadas = c.tipo === 'textoLongo' && c.maxLinhas ? contarLinhas(texto) : 0
+        const contador = c.tipo === 'textoLongo' && c.maxLinhas ? `${usadas}/${c.maxLinhas} linhas` : ''
+        const dica = [c.ajuda, contador].filter(Boolean).join(' · ') || undefined
 
         if (c.tipo === 'tabela') {
           return (
@@ -110,7 +113,16 @@ export function CamposFormulario({
         return (
           <Field key={c.id} label={rotulo} hint={dica}>
             {c.tipo === 'textoLongo' ? (
-              <Textarea rows={c.maxLinhas ?? 4} value={texto} onChange={(e) => onChange(c.id, e.target.value)} />
+              <Textarea
+                rows={c.maxLinhas ?? 4}
+                value={texto}
+                onChange={(e) => {
+                  const novo = e.target.value
+                  // Passou do limite de linhas? Só aceita se estiver apagando.
+                  if (c.maxLinhas && contarLinhas(novo) > c.maxLinhas && novo.length >= texto.length) return
+                  onChange(c.id, novo)
+                }}
+              />
             ) : c.tipo === 'selecao' ? (
               <Select value={texto} onChange={(e) => onChange(c.id, e.target.value)}>
                 <option value="">Selecione…</option>

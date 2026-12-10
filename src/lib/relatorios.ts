@@ -1,3 +1,4 @@
+import { contarLinhas } from '@/lib/linhasTexto'
 import type { Usuario } from '@/types'
 
 /**
@@ -258,6 +259,9 @@ export function validarRespostas(campos: CampoRelatorio[], respostas: Respostas)
     if (c.obrigatorio && vazio(c.tipo === 'tabela' && Array.isArray(v) ? v.filter((l) => !linhaVazia(l)) : v)) {
       erros.push(`Preencha "${c.rotulo}".`)
       continue
+    }
+    if (c.tipo === 'textoLongo' && c.maxLinhas && typeof v === 'string' && contarLinhas(v) > c.maxLinhas) {
+      erros.push(`"${c.rotulo}": o texto passa do limite de ${c.maxLinhas} linhas.`)
     }
     if (c.tipo === 'periodo' && typeof v === 'string' && v) {
       const { de, ate } = separarPeriodo(v)

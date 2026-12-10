@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ImagePlus, Loader2, X } from 'lucide-react'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { enviarFotoRelatorio, urlsFotosRelatorio } from '@/data/relatorios'
 import { reduzirImagem } from '@/lib/imagem'
 import { juntarFotos, listarFotos } from '@/lib/relatorios'
@@ -59,6 +60,7 @@ export function FotosInput({
   const inputRef = useRef<HTMLInputElement>(null)
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
+  const [remover, setRemover] = useState<string | null>(null)
 
   async function escolher(arquivos: FileList | null) {
     if (!arquivos || arquivos.length === 0 || !envioId) return
@@ -84,7 +86,7 @@ export function FotosInput({
     <div className="space-y-1.5">
       <div className="flex flex-wrap gap-2">
         {fotos.map((c) => (
-          <Miniatura key={c} url={urls?.get(c)} pequena={pequeno} onRemover={() => onChange(juntarFotos(fotos.filter((x) => x !== c)))} />
+          <Miniatura key={c} url={urls?.get(c)} pequena={pequeno} onRemover={() => setRemover(c)} />
         ))}
         {fotos.length < max && (
           <button
@@ -103,6 +105,13 @@ export function FotosInput({
       </div>
       <input ref={inputRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => escolher(e.target.files)} />
       {erro && <p className="text-xs text-red-600 dark:text-red-300">{erro}</p>}
+      <ConfirmDialog
+        open={remover !== null}
+        onClose={() => setRemover(null)}
+        onConfirm={() => remover && onChange(juntarFotos(fotos.filter((x) => x !== remover)))}
+        title="Excluir imagem"
+        message="Tem certeza que deseja excluir essa imagem do seu formulário?"
+      />
     </div>
   )
 }
