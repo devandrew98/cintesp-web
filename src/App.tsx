@@ -25,6 +25,7 @@ import { ChamadosAdminPage } from '@/pages/admin/ChamadosAdmin'
 import { AdminRelatoriosPage } from '@/pages/admin/Relatorios'
 import { AdminRelatorioNovoPage } from '@/pages/admin/RelatorioNovo'
 import { AdminRelatorioDetalhePage } from '@/pages/admin/RelatorioDetalhe'
+import { AdminRelatorioEditarPage } from '@/pages/admin/RelatorioEditar'
 import { PreencherRelatorioPage } from '@/pages/PreencherRelatorio'
 import { VisualizarRelatorioPage } from '@/pages/VisualizarRelatorio'
 import { AdminConsignadosPage } from '@/pages/admin/Consignados'
@@ -124,6 +125,7 @@ export default function App() {
         <Route path="/admin/consignados" element={<RequireAdmin><AdminConsignadosPage /></RequireAdmin>} />
         <Route path="/admin/relatorios" element={<RequireAdmin><AdminRelatoriosPage /></RequireAdmin>} />
         <Route path="/admin/relatorios/novo" element={<RequireAdmin><AdminRelatorioNovoPage /></RequireAdmin>} />
+        <Route path="/admin/relatorios/:id/editar" element={<RequireAdmin><AdminRelatorioEditarPage /></RequireAdmin>} />
         <Route path="/admin/relatorios/:id" element={<RequireAdmin><AdminRelatorioDetalhePage /></RequireAdmin>} />
         <Route path="/admin/pesquisadores" element={<RequireAdmin><AdminPesquisadoresPage /></RequireAdmin>} />
         {/* Rotas antigas, agora unificadas em "Pesquisadores" (mantidas p/ links salvos) */}

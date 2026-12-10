@@ -1,9 +1,12 @@
 import { Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Field, Input, Select, Textarea } from '@/components/ui/Field'
+import { FotosInput, FotosLeitura } from './Fotos'
 import {
   formatarValor,
   juntarPeriodo,
+  MAX_FOTOS_CAMPO,
+  MAX_FOTOS_CELULA,
   separarPeriodo,
   type CampoRelatorio,
   type ColunaTabela,
@@ -23,13 +26,14 @@ function PeriodoInput({ value, onChange }: { value: string; onChange: (v: string
   )
 }
 
-function CelulaInput({ coluna, value, onChange }: { coluna: ColunaTabela; value: string; onChange: (v: string) => void }) {
+function CelulaInput({ coluna, value, onChange, envioId }: { coluna: ColunaTabela; value: string; onChange: (v: string) => void; envioId?: string }) {
+  if (coluna.tipo === 'fotos') return <FotosInput envioId={envioId} value={value} onChange={onChange} max={MAX_FOTOS_CELULA} pequeno />
   if (coluna.tipo === 'periodo') return <PeriodoInput value={value} onChange={onChange} />
   const type = coluna.tipo === 'data' ? 'date' : coluna.tipo === 'numero' ? 'number' : 'text'
   return <Input type={type} value={value} onChange={(e) => onChange(e.target.value)} />
 }
 
-function TabelaInput({ campo, linhas, onChange }: { campo: CampoRelatorio; linhas: LinhaTabela[]; onChange: (l: LinhaTabela[]) => void }) {
+function TabelaInput({ campo, linhas, onChange, envioId }: { campo: CampoRelatorio; linhas: LinhaTabela[]; onChange: (l: LinhaTabela[]) => void; envioId?: string }) {
   const colunas = campo.colunas ?? []
   const atualizar = (i: number, colId: string, v: string) =>
     onChange(linhas.map((l, j) => (j === i ? { ...l, [colId]: v } : l)))
@@ -53,7 +57,7 @@ function TabelaInput({ campo, linhas, onChange }: { campo: CampoRelatorio; linha
           <div className="grid gap-3 sm:grid-cols-2">
             {colunas.map((col) => (
               <Field key={col.id} label={col.rotulo}>
-                <CelulaInput coluna={col} value={linha[col.id] ?? ''} onChange={(v) => atualizar(i, col.id, v)} />
+                <CelulaInput coluna={col} value={linha[col.id] ?? ''} onChange={(v) => atualizar(i, col.id, v)} envioId={envioId} />
               </Field>
             ))}
           </div>
@@ -71,10 +75,13 @@ export function CamposFormulario({
   campos,
   respostas,
   onChange,
+  envioId,
 }: {
   campos: CampoRelatorio[]
   respostas: Respostas
   onChange: (id: string, valor: Respostas[string]) => void
+  /** Envio em que as fotos serão guardadas. */
+  envioId?: string
 }) {
   return (
     <div className="space-y-4">
@@ -95,7 +102,7 @@ export function CamposFormulario({
           return (
             <div key={c.id}>
               <p className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-300">{rotulo}</p>
-              <TabelaInput campo={c} linhas={Array.isArray(v) ? v : [{}]} onChange={(l) => onChange(c.id, l)} />
+              <TabelaInput campo={c} linhas={Array.isArray(v) ? v : [{}]} onChange={(l) => onChange(c.id, l)} envioId={envioId} />
               {c.ajuda && <p className="mt-1 text-xs text-slate-400">{c.ajuda}</p>}
             </div>
           )
@@ -113,6 +120,8 @@ export function CamposFormulario({
                   </option>
                 ))}
               </Select>
+            ) : c.tipo === 'fotos' ? (
+              <FotosInput envioId={envioId} value={texto} onChange={(x) => onChange(c.id, x)} max={MAX_FOTOS_CAMPO} />
             ) : c.tipo === 'periodo' ? (
               <PeriodoInput value={texto} onChange={(x) => onChange(c.id, x)} />
             ) : (
@@ -171,7 +180,7 @@ export function RespostasLeitura({ campos, respostas }: { campos: CampoRelatorio
                         <tr key={i}>
                           {cols.map((col) => (
                             <td key={col.id} className="px-3 py-2">
-                              {formatarValor(col.tipo, l[col.id]) || '—'}
+                              {col.tipo === 'fotos' ? <FotosLeitura value={l[col.id] ?? ''} /> : formatarValor(col.tipo, l[col.id]) || '—'}
                             </td>
                           ))}
                         </tr>
@@ -180,6 +189,14 @@ export function RespostasLeitura({ campos, respostas }: { campos: CampoRelatorio
                   </tbody>
                 </table>
               </div>
+            </div>
+          )
+        }
+        if (c.tipo === 'fotos') {
+          return (
+            <div key={c.id}>
+              <p className="mb-1 text-xs font-medium text-slate-500">{c.rotulo}</p>
+              <FotosLeitura value={typeof v === 'string' ? v : ''} />
             </div>
           )
         }

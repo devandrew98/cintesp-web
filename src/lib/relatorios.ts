@@ -16,11 +16,12 @@ export type TipoCampo =
   | 'periodo'
   | 'selecao'
   | 'tabela'
+  | 'fotos'
 
 /** De onde o campo "do cadastro" puxa o valor inicial (o pesquisador ainda pode ajustar). */
 export type OrigemPerfil = 'nome' | 'curso' | 'email' | 'cpf' | 'instituicao' | 'funcao' | 'areas'
 
-export type TipoColuna = 'texto' | 'data' | 'periodo' | 'numero'
+export type TipoColuna = 'texto' | 'data' | 'periodo' | 'numero' | 'fotos'
 
 export interface ColunaTabela {
   id: string
@@ -44,7 +45,7 @@ export interface CampoRelatorio {
 }
 
 export type LinhaTabela = Record<string, string>
-/** Texto/número/data/seleção = string; período = "yyyy-mm-dd|yyyy-mm-dd"; tabela = linhas. */
+/** Texto/número/data/seleção = string; fotos = caminhos separados por "|"; período = "yyyy-mm-dd|yyyy-mm-dd"; tabela = linhas. */
 export type Resposta = string | LinhaTabela[]
 export type Respostas = Record<string, Resposta>
 
@@ -69,6 +70,7 @@ export const TIPOS_CAMPO: { tipo: TipoCampo; rotulo: string; descricao: string }
   { tipo: 'periodo', rotulo: 'Período', descricao: 'De uma data até outra' },
   { tipo: 'selecao', rotulo: 'Lista de opções', descricao: 'Escolher uma opção' },
   { tipo: 'tabela', rotulo: 'Tabela', descricao: 'Várias linhas (ex.: atividades desenvolvidas)' },
+  { tipo: 'fotos', rotulo: 'Fotos', descricao: 'O pesquisador envia fotos (ex.: registro das atividades)' },
 ]
 
 export const ORIGENS_PERFIL: { origem: OrigemPerfil; rotulo: string }[] = [
@@ -86,6 +88,7 @@ export const TIPOS_COLUNA: { tipo: TipoColuna; rotulo: string }[] = [
   { tipo: 'data', rotulo: 'Data' },
   { tipo: 'periodo', rotulo: 'Período' },
   { tipo: 'numero', rotulo: 'Número' },
+  { tipo: 'fotos', rotulo: 'Fotos' },
 ]
 
 export const rotuloTipoCampo = (t: TipoCampo) => TIPOS_CAMPO.find((x) => x.tipo === t)?.rotulo ?? t
@@ -153,6 +156,31 @@ export function respostasIniciais(campos: CampoRelatorio[], u: Usuario | undefin
   return r
 }
 
+// ---------- Fotos ("caminho1|caminho2") ----------
+
+/** Máximo de fotos por campo solto e por célula de tabela. */
+export const MAX_FOTOS_CAMPO = 10
+export const MAX_FOTOS_CELULA = 4
+
+export const listarFotos = (v: string | undefined): string[] => (v ?? '').split('|').map((x) => x.trim()).filter(Boolean)
+export const juntarFotos = (caminhos: string[]): string => caminhos.join('|')
+
+/** Todos os caminhos de fotos usados nas respostas (campos soltos e células de tabela). */
+export function caminhosDeFotos(campos: CampoRelatorio[], r: Respostas): string[] {
+  const out: string[] = []
+  for (const c of campos) {
+    const v = r[c.id]
+    if (c.tipo === 'fotos' && typeof v === 'string') out.push(...listarFotos(v))
+    if (c.tipo === 'tabela' && Array.isArray(v)) {
+      for (const col of c.colunas ?? []) {
+        if (col.tipo !== 'fotos') continue
+        for (const l of v) out.push(...listarFotos(l[col.id]))
+      }
+    }
+  }
+  return out
+}
+
 // ---------- Período ("de|até") ----------
 
 export function juntarPeriodo(de: string, ate: string): string {
@@ -177,6 +205,10 @@ export function formatarValor(tipo: TipoCampo | TipoColuna, v: string | undefine
   if (!v) return ''
   if (tipo === 'data') return dataBR(v)
   if (tipo === 'periodo') return formatarPeriodo(v)
+  if (tipo === 'fotos') {
+    const n = listarFotos(v).length
+    return n ? `${n} foto${n > 1 ? 's' : ''}` : ''
+  }
   return v
 }
 

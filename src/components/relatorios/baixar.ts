@@ -1,13 +1,29 @@
 import { baixarArquivo } from '@/lib/assinaturaPdf'
 import { gerarPdfRelatorio, zipDePdfs } from '@/lib/relatorioPdf'
-import { nomeArquivoRelatorio, type ModeloRelatorio } from '@/lib/relatorios'
-import type { EnvioRelatorio } from '@/data/relatorios'
+import { caminhosDeFotos, limparRespostas, nomeArquivoRelatorio, type ModeloRelatorio } from '@/lib/relatorios'
+import { baixarFotoRelatorio, type EnvioRelatorio } from '@/data/relatorios'
+import { miniaturaJpeg, type ImagemRelatorio } from '@/lib/imagem'
 
-export function pdfDoEnvio(modelo: ModeloRelatorio, envio: EnvioRelatorio) {
+/** Baixa as fotos usadas nas respostas e as reduz para entrar no PDF. */
+async function carregarFotosDoEnvio(modelo: ModeloRelatorio, envio: EnvioRelatorio): Promise<Map<string, ImagemRelatorio>> {
+  const caminhos = [...new Set(caminhosDeFotos(modelo.campos, limparRespostas(modelo.campos, envio.respostas)))]
+  const mapa = new Map<string, ImagemRelatorio>()
+  await Promise.all(
+    caminhos.map(async (c) => {
+      const blob = await baixarFotoRelatorio(c)
+      const img = blob ? await miniaturaJpeg(blob) : null
+      if (img) mapa.set(c, img)
+    }),
+  )
+  return mapa
+}
+
+export async function pdfDoEnvio(modelo: ModeloRelatorio, envio: EnvioRelatorio) {
   return gerarPdfRelatorio({
     modelo,
     respostas: envio.respostas,
     data: envio.enviadoEm ? new Date(envio.enviadoEm) : new Date(),
+    fotos: await carregarFotosDoEnvio(modelo, envio),
   })
 }
 

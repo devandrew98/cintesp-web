@@ -30,6 +30,11 @@ export function SecaoRelatoriosPesquisador({ pesquisadorId }: { pesquisadorId?: 
   const pendentes = meus.filter((e) => e.status === 'pendente')
   const enviados = meus.filter((e) => e.status === 'enviado')
   const modeloDe = (e: EnvioRelatorio) => modelos.find((m) => m.id === e.modeloId)
+  /** O administrador acrescentou campos depois do envio (ids que ainda não estão nas respostas). */
+  const temCamposNovos = (e: EnvioRelatorio) => {
+    const m = modeloDe(e)
+    return Boolean(m && m.campos.some((c) => c.tipo !== 'secao' && !(c.id in e.respostas)))
+  }
 
   const subir = useMutation({
     mutationFn: ({ id, bytes }: { id: string; bytes: Uint8Array }) => enviarPdfAssinadoRelatorio(id, 'pesquisador', bytes),
@@ -115,6 +120,7 @@ export function SecaoRelatoriosPesquisador({ pesquisadorId }: { pesquisadorId?: 
                       <div className="mt-1 flex flex-wrap gap-1.5">
                         {e.assinadoPesquisador ? <Badge tone="green">Assinado por você</Badge> : <Badge tone="slate">Sem assinatura gov.br</Badge>}
                         {e.assinadoFinal && <Badge tone="blue">Assinado pela coordenação</Badge>}
+                        {!e.assinadoFinal && !m.encerrado && temCamposNovos(e) && <Badge tone="amber">Há campos novos para preencher</Badge>}
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-2">

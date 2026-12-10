@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Field, Input, Select } from '@/components/ui/Field'
-import { criarModeloRelatorio } from '@/data/relatorios'
+import { atualizarModeloRelatorio, criarModeloRelatorio } from '@/data/relatorios'
 import {
   novaColuna,
   novoCampo,
@@ -13,6 +13,7 @@ import {
   TIPOS_COLUNA,
   validarModelo,
   type CampoRelatorio,
+  type ModeloRelatorio,
   type OrigemPerfil,
   type TipoCampo,
   type TipoColuna,
@@ -34,8 +35,14 @@ function EditorCampo({
   onChange,
   onMover,
   onRemover,
+  fixo,
+  colunasFixas,
 }: {
   campo: CampoRelatorio
+  /** Campo que já existia num relatório com respostas: não pode ser removido. */
+  fixo?: boolean
+  /** Colunas (de tabelas) que já existiam: não podem ser removidas nem mudar de tipo. */
+  colunasFixas?: Set<string>
   indice: number
   total: number
   onChange: (c: CampoRelatorio) => void
@@ -56,7 +63,7 @@ function EditorCampo({
           <button type="button" disabled={indice === total - 1} onClick={() => onMover(1)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 disabled:opacity-30 dark:hover:bg-slate-800" title="Descer">
             <ArrowDown className="h-4 w-4" />
           </button>
-          <button type="button" onClick={onRemover} className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10" title="Remover campo">
+          <button type="button" disabled={fixo} onClick={onRemover} className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30 dark:hover:bg-red-500/10" title={fixo ? 'Já tem respostas: não dá para remover' : 'Remover campo'}>
             <Trash2 className="h-4 w-4" />
           </button>
         </div>
@@ -122,6 +129,7 @@ function EditorCampo({
               />
               <Select
                 className="w-32"
+                disabled={colunasFixas?.has(col.id)}
                 value={col.tipo}
                 onChange={(e) => set({ colunas: cols.map((x, j) => (j === i ? { ...x, tipo: e.target.value as TipoColuna } : x)) })}
               >
@@ -137,7 +145,7 @@ function EditorCampo({
               <button type="button" disabled={i === cols.length - 1} onClick={() => set({ colunas: trocar(cols, i, i + 1) })} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 disabled:opacity-30 dark:hover:bg-slate-800">
                 <ArrowDown className="h-4 w-4" />
               </button>
-              <button type="button" disabled={cols.length <= 1} onClick={() => set({ colunas: cols.filter((_, j) => j !== i) })} className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30">
+              <button type="button" disabled={cols.length <= 1 || colunasFixas?.has(col.id)} onClick={() => set({ colunas: cols.filter((_, j) => j !== i) })} className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30">
                 <Trash2 className="h-4 w-4" />
               </button>
             </div>
@@ -167,18 +175,30 @@ export function RelatorioModeloForm({
   adminId,
   onFeito,
   onCancelar,
+  modelo,
+  travarExistentes,
 }: {
   pesquisadores: Usuario[]
   adminId: string
   onFeito: (id: string) => void
   onCancelar: () => void
+  /** Modo edição: carrega o relatório existente (sem escolher destinatários). */
+  modelo?: ModeloRelatorio
+  /** Há respostas enviadas: campos/colunas já existentes não podem ser removidos. */
+  travarExistentes?: boolean
 }) {
   const qc = useQueryClient()
-  const [titulo, setTitulo] = useState('')
-  const [subtitulo, setSubtitulo] = useState('')
-  const [campos, setCampos] = useState<CampoRelatorio[]>([])
-  const [ass1, setAss1] = useState('Assinatura do(a) Bolsista')
-  const [ass2, setAss2] = useState('Assinatura do(a) Orientador(a)')
+  const editando = Boolean(modelo)
+  const [titulo, setTitulo] = useState(modelo?.titulo ?? '')
+  const [subtitulo, setSubtitulo] = useState(modelo?.subtitulo ?? '')
+  const [campos, setCampos] = useState<CampoRelatorio[]>(modelo?.campos ?? [])
+  const [ass1, setAss1] = useState(modelo?.rotuloAssinatura1 ?? 'Assinatura do(a) Bolsista')
+  const [ass2, setAss2] = useState(modelo?.rotuloAssinatura2 ?? 'Assinatura do(a) Orientador(a)')
+  const camposFixos = useMemo(() => new Set(travarExistentes ? (modelo?.campos ?? []).map((c) => c.id) : []), [modelo, travarExistentes])
+  const colunasFixas = useMemo(
+    () => new Set(travarExistentes ? (modelo?.campos ?? []).flatMap((c) => (c.colunas ?? []).map((x) => x.id)) : []),
+    [modelo, travarExistentes],
+  )
   const [todos, setTodos] = useState(true)
   const [selecionados, setSelecionados] = useState<string[]>([])
   const [busca, setBusca] = useState('')
@@ -197,9 +217,28 @@ export function RelatorioModeloForm({
     onError: (e) => setErro(mensagemErro(e)),
   })
 
+  const salvar = useMutation({
+    mutationFn: (n: Parameters<typeof atualizarModeloRelatorio>[1]) => atualizarModeloRelatorio(modelo!.id, n),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['relatorio-modelos'] })
+      onFeito(modelo!.id)
+    },
+    onError: (e) => setErro(mensagemErro(e)),
+  })
+
   function enviar() {
     setErro(null)
     const erros = validarModelo(titulo, campos)
+    const limpos = campos.map((c) => ({
+      ...c,
+      rotulo: c.rotulo.trim(),
+      opcoes: c.tipo === 'selecao' ? (c.opcoes ?? []).map((o) => o.trim()).filter(Boolean) : undefined,
+    }))
+    if (editando) {
+      if (erros.length) return setErro(erros.join(' '))
+      salvar.mutate({ titulo, subtitulo, campos: limpos, rotuloAssinatura1: ass1, rotuloAssinatura2: ass2 })
+      return
+    }
     const destinatarios = todos ? ativos.map((u) => u.id) : selecionados
     if (destinatarios.length === 0) erros.push('Escolha ao menos um pesquisador.')
     if (erros.length) {
@@ -209,11 +248,7 @@ export function RelatorioModeloForm({
     criar.mutate({
       titulo,
       subtitulo,
-      campos: campos.map((c) => ({
-        ...c,
-        rotulo: c.rotulo.trim(),
-        opcoes: c.tipo === 'selecao' ? (c.opcoes ?? []).map((o) => o.trim()).filter(Boolean) : undefined,
-      })),
+      campos: limpos,
       rotuloAssinatura1: ass1,
       rotuloAssinatura2: ass2,
       destinatarios,
@@ -246,6 +281,8 @@ export function RelatorioModeloForm({
               onChange={(n) => setCampos(campos.map((x) => (x.id === c.id ? n : x)))}
               onMover={(p) => setCampos(trocar(campos, i, i + p))}
               onRemover={() => setCampos(campos.filter((x) => x.id !== c.id))}
+              fixo={camposFixos.has(c.id)}
+              colunasFixas={colunasFixas}
             />
           ))}
         </div>
@@ -277,6 +314,13 @@ export function RelatorioModeloForm({
           </Field>
         </div>
 
+        {editando && (
+          <p className="rounded-xl bg-brand-50 px-3 py-2 text-xs text-brand-800 dark:bg-brand-500/10 dark:text-brand-200">
+            Quem já respondeu não perde nada: as respostas ficam guardadas. Campos novos aparecem em branco para essas pessoas, que podem editar o envio e completar
+            {travarExistentes ? ' (campos e colunas que já existem não podem ser removidos).' : '.'}
+          </p>
+        )}
+        {!editando && (
         <div className="card p-4">
           <h3 className="mb-2 font-semibold text-slate-900 dark:text-white">Enviar para</h3>
           <div className="mb-2 flex gap-4 text-sm">
@@ -315,14 +359,15 @@ export function RelatorioModeloForm({
             </>
           )}
         </div>
+        )}
 
         {erro && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-500/10 dark:text-red-300">{erro}</p>}
         <div className="flex gap-2">
           <Button variant="secondary" onClick={onCancelar} className="flex-1">
             Cancelar
           </Button>
-          <Button onClick={enviar} disabled={criar.isPending} className="flex-1">
-            {criar.isPending ? 'Enviando…' : `Criar e enviar (${todos ? ativos.length : selecionados.length})`}
+          <Button onClick={enviar} disabled={criar.isPending || salvar.isPending} className="flex-1">
+            {editando ? (salvar.isPending ? 'Salvando…' : 'Salvar alterações') : criar.isPending ? 'Enviando…' : `Criar e enviar (${todos ? ativos.length : selecionados.length})`}
           </Button>
         </div>
       </aside>

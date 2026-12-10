@@ -3,9 +3,11 @@ import autoTable from 'jspdf-autotable'
 import JSZip from 'jszip'
 import { PDFDocument } from 'pdf-lib'
 import { carregarPapelTimbrado, MARGEM } from '@/lib/consignadoPdf'
+import type { ImagemRelatorio } from '@/lib/imagem'
 import {
   formatarValor,
   limparRespostas,
+  listarFotos,
   nomeArquivoRelatorio,
   type CampoRelatorio,
   type LinhaTabela,
@@ -28,6 +30,16 @@ export interface DadosPdfRelatorio {
   /** Data do envio (ou de hoje, se ainda não enviou). */
   data?: Date
   local?: string
+  /** Fotos já baixadas e reduzidas, por caminho (ver `pdfDoEnvio`). */
+  fotos?: Map<string, ImagemRelatorio>
+}
+
+/** Desenha a imagem dentro do retângulo, sem cortar nem deformar (centralizada). */
+function desenharFoto(doc: jsPDF, img: ImagemRelatorio, x: number, y: number, w: number, h: number) {
+  const e = Math.min(w / img.largura, h / img.altura)
+  const iw = img.largura * e
+  const ih = img.altura * e
+  doc.addImage(img.bytes, 'JPEG', x + (w - iw) / 2, y + (h - ih) / 2, iw, ih, undefined, 'FAST')
 }
 
 export async function gerarPdfRelatorio(dados: DadosPdfRelatorio): Promise<Uint8Array> {
@@ -89,7 +101,29 @@ export async function gerarPdfRelatorio(dados: DadosPdfRelatorio): Promise<Uint8
 
     const v = respostas[c.id]
     if (c.tipo === 'tabela') {
-      y = desenharTabela(doc, c, Array.isArray(v) ? v : [], y, fundo)
+      y = desenharTabela(doc, c, Array.isArray(v) ? v : [], y, fundo, dados.fotos)
+      continue
+    }
+
+    if (c.tipo === 'fotos') {
+      const imgs = listarFotos(typeof v === 'string' ? v : '')
+        .map((p) => dados.fotos?.get(p))
+        .filter((x): x is ImagemRelatorio => Boolean(x))
+      garantir(34)
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(10)
+      doc.setTextColor(...AZUL)
+      doc.text(imgs.length ? c.rotulo : `${c.rotulo}: —`, MARGEM.left, y)
+      y += 8
+      const gap = 8
+      const bw = (contentW - gap * 2) / 3
+      const bh = bw * 0.75
+      for (let i = 0; i < imgs.length; i += 3) {
+        garantir(bh + gap)
+        for (let j = 0; j < 3 && i + j < imgs.length; j++) desenharFoto(doc, imgs[i + j], MARGEM.left + j * (bw + gap), y, bw, bh)
+        y += bh + gap
+      }
+      y += imgs.length ? 4 : 8
       continue
     }
 
@@ -173,6 +207,7 @@ function desenharTabela(
   linhas: LinhaTabela[],
   y: number,
   fundo: () => void,
+  fotos?: Map<string, ImagemRelatorio>,
 ): number {
   const pageW = doc.internal.pageSize.getWidth()
   const pageH = doc.internal.pageSize.getHeight()
@@ -189,18 +224,50 @@ function desenharTabela(
   doc.text(c.rotulo, MARGEM.left, y)
   y += 8
 
+  // Colunas de foto: largura fixa; cada linha cresce para caber as miniaturas (2 por linha dentro da célula).
+  const PAD = 6
+  const GAP = 4
+  const colsFoto = colunas.map((col, i) => (col.tipo === 'fotos' ? i : -1)).filter((i) => i >= 0)
+  const larguraFoto = colsFoto.length ? Math.min(140, Math.floor(((MARGEM.right - MARGEM.left) * 0.55) / colsFoto.length)) : 0
+  const miniW = (larguraFoto - PAD * 2 - GAP) / 2
+  const miniH = miniW * 0.75
+  const imagensDa = (l: LinhaTabela | undefined, colIdx: number) =>
+    listarFotos(l?.[colunas[colIdx].id])
+      .map((p) => fotos?.get(p))
+      .filter((x): x is ImagemRelatorio => Boolean(x))
+  const alturaFotos = (n: number) => (n ? Math.ceil(n / 2) * miniH + (Math.ceil(n / 2) - 1) * GAP + PAD * 2 : 0)
+  const linhasTabela = linhas.length ? linhas : [{}]
+
   const paginaInicial = doc.getNumberOfPages()
   autoTable(doc, {
     startY: y,
     margin: { top: MARGEM.top, left: MARGEM.left, right: pageW - MARGEM.right, bottom: pageH - MARGEM.bottom },
     tableWidth: MARGEM.right - MARGEM.left,
     head: [colunas.map((col) => col.rotulo)],
-    body: (linhas.length ? linhas : [{}]).map((l) => colunas.map((col) => formatarValor(col.tipo, l[col.id]) || '—')),
+    body: linhasTabela.map((l) =>
+      colunas.map((col, i) => {
+        if (col.tipo !== 'fotos') return formatarValor(col.tipo, l[col.id]) || '—'
+        const n = imagensDa(l, i).length
+        return n ? { content: '', styles: { minCellHeight: alturaFotos(n) } } : '—'
+      }),
+    ),
     styles: { font: 'helvetica', fontSize: 9.5, cellPadding: 6, lineColor: [203, 213, 225], lineWidth: 0.5, textColor: TEXTO, valign: 'middle' },
     headStyles: { fillColor: AZUL, textColor: [255, 255, 255], halign: 'center' },
     columnStyles: Object.fromEntries(
-      colunas.map((col, i) => [i, { halign: col.tipo === 'texto' ? 'left' : 'center' } as const]),
+      colunas.map((col, i) =>
+        col.tipo === 'fotos'
+          ? [i, { cellWidth: larguraFoto, halign: 'center' } as const]
+          : [i, { halign: col.tipo === 'texto' ? 'left' : 'center' } as const],
+      ),
     ),
+    didDrawCell: (data) => {
+      if (data.section !== 'body' || !colsFoto.includes(data.column.index)) return
+      imagensDa(linhasTabela[data.row.index], data.column.index).forEach((img, k) => {
+        const x = data.cell.x + PAD + (k % 2) * (miniW + GAP)
+        const yy = data.cell.y + PAD + Math.floor(k / 2) * (miniH + GAP)
+        desenharFoto(doc, img, x, yy, miniW, miniH)
+      })
+    },
     willDrawPage: (data) => {
       if (data.pageNumber > paginaInicial) fundo()
     },

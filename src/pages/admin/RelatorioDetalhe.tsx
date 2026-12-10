@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Download, Loader2, Lock, LockOpen, Trash2, UserPlus } from 'lucide-react'
+import { ArrowLeft, Download, Loader2, Lock, LockOpen, Pencil, Trash2, UserPlus } from 'lucide-react'
 import { AdminShell } from '@/components/admin/AdminShell'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -142,6 +142,11 @@ export function AdminRelatorioDetalhePage() {
           >
             {gerando ? 'Gerando…' : 'Baixar todos (ZIP)'}
           </Button>
+          <Link to={`/admin/relatorios/${modelo.id}/editar`}>
+            <Button variant="secondary" icon={Pencil}>
+              Editar relatório
+            </Button>
+          </Link>
           <Button variant="secondary" icon={UserPlus} onClick={() => setAdicionando(!adicionando)}>
             Enviar a mais pessoas
           </Button>

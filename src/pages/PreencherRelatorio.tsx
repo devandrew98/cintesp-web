@@ -69,7 +69,7 @@ export function PreencherRelatorioPage() {
       <PageHeader title={modelo.titulo} subtitle={modelo.subtitulo || undefined} />
 
       <div className="card p-5 sm:p-6">
-        <CamposFormulario campos={modelo.campos} respostas={respostas} onChange={(id, v) => setRespostas((r) => ({ ...r, [id]: v }))} />
+        <CamposFormulario envioId={envio.id} campos={modelo.campos} respostas={respostas} onChange={(id, v) => setRespostas((r) => ({ ...r, [id]: v }))} />
         {envio.assinadoPesquisador && (
           <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
             Atenção: ao reenviar, o PDF que você já assinou deixa de valer e será preciso assinar de novo.
