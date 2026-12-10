@@ -12,6 +12,7 @@ import { baixarTodosRelatorios } from '@/components/relatorios/baixar'
 import { listarUsuarios } from '@/data/api'
 import {
   adicionarDestinatariosRelatorio,
+  cancelarEnvioRelatorio,
   definirEncerradoRelatorio,
   excluirModeloRelatorio,
   listarEnviosRelatorio,
@@ -35,6 +36,7 @@ export function AdminRelatorioDetalhePage() {
   const [sel, setSel] = useState<string[]>([])
   const [busca, setBusca] = useState('')
   const [excluir, setExcluir] = useState(false)
+  const [cancelar, setCancelar] = useState<string | null>(null)
   const [gerando, setGerando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
 
@@ -56,6 +58,7 @@ export function AdminRelatorioDetalhePage() {
   const enviados = lista.filter((e) => e.status === 'enviado')
   const filtrada = lista.filter((e) => filtro === 'todos' || e.status === filtro)
   const atual = lista.find((e) => e.id === selId) ?? enviados[0] ?? lista[0]
+  const envioCancelar = lista.find((e) => e.id === cancelar)
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['relatorio-modelos'] })
@@ -67,6 +70,14 @@ export function AdminRelatorioDetalhePage() {
     onSuccess: () => {
       refresh()
       navigate('/admin/relatorios')
+    },
+    onError: (e) => setErro(mensagemErro(e)),
+  })
+  const cancelarMut = useMutation({
+    mutationFn: (envioId: string) => cancelarEnvioRelatorio(envioId),
+    onSuccess: () => {
+      setSelId(null)
+      refresh()
     },
     onError: (e) => setErro(mensagemErro(e)),
   })
@@ -200,8 +211,25 @@ export function AdminRelatorioDetalhePage() {
           </ul>
         </div>
 
-        {atual ? <EnvioRelatorioPainel modelo={modelo} envio={atual} /> : <div className="card px-6 py-16 text-center text-slate-400">Nenhum destinatário.</div>}
+        {atual ? <EnvioRelatorioPainel key={atual.id} modelo={modelo} envio={atual} onCancelar={() => setCancelar(atual.id)} /> : <div className="card px-6 py-16 text-center text-slate-400">Nenhum destinatário.</div>}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(envioCancelar)}
+        onClose={() => setCancelar(null)}
+        onConfirm={() => {
+          if (envioCancelar) cancelarMut.mutate(envioCancelar.id)
+          setCancelar(null)
+        }}
+        title="Cancelar envio"
+        confirmLabel="Cancelar envio"
+        message={
+          <>
+            Cancelar o envio de <strong>{modelo.titulo}</strong> para <strong>{envioCancelar?.pesquisadorNome}</strong>?
+            {envioCancelar?.status === 'enviado' && ' As respostas e os PDFs assinados dessa pessoa serão apagados.'} Ela deixa de ver o relatório. Você pode enviar de novo depois em “Enviar a mais pessoas”.
+          </>
+        }
+      />
 
       <ConfirmDialog
         open={excluir}

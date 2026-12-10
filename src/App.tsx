@@ -26,6 +26,7 @@ import { AdminRelatoriosPage } from '@/pages/admin/Relatorios'
 import { AdminRelatorioNovoPage } from '@/pages/admin/RelatorioNovo'
 import { AdminRelatorioDetalhePage } from '@/pages/admin/RelatorioDetalhe'
 import { PreencherRelatorioPage } from '@/pages/PreencherRelatorio'
+import { VisualizarRelatorioPage } from '@/pages/VisualizarRelatorio'
 import { AdminConsignadosPage } from '@/pages/admin/Consignados'
 import { AreaDeTrabalhoPage } from '@/pages/AreaDeTrabalho'
 import { QuadroPage } from '@/pages/Quadro'
@@ -110,6 +111,7 @@ export default function App() {
           <Route path="/ranking" element={<RankingPage />} />
           <Route path="/assinar-documentos" element={<AssinarDocumentosPage />} />
           <Route path="/assinar-documentos/relatorio/:envioId" element={<PreencherRelatorioPage />} />
+          <Route path="/assinar-documentos/relatorio/:envioId/visualizar" element={<VisualizarRelatorioPage />} />
           <Route path="/qr-acesso" element={<RequirePermissao permissao="registrar_ponto"><QrAcessoPage /></RequirePermissao>} />
           <Route path="/agendamentos" element={<RequireAvaliador><AgendamentosAvaliadorPage /></RequireAvaliador>} />
           <Route path="/busca" element={<BuscaPage />} />

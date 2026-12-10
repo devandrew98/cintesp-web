@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Download } from 'lucide-react'
+import { Download, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { BotaoAbrirIti, BotaoEnviarPdf, PassosAssinaturaIti } from './AssinaturaIti'
@@ -12,7 +12,7 @@ import { nomeArquivoRelatorio, type ModeloRelatorio } from '@/lib/relatorios'
 import { mensagemErro } from '@/lib/utils'
 
 /** Administração: respostas de uma pessoa (painel inline), PDF e assinatura final (gov.br). */
-export function EnvioRelatorioPainel({ modelo, envio }: { modelo: ModeloRelatorio; envio: EnvioRelatorio }) {
+export function EnvioRelatorioPainel({ modelo, envio, onCancelar }: { modelo: ModeloRelatorio; envio: EnvioRelatorio; onCancelar?: () => void }) {
   const qc = useQueryClient()
   const [erro, setErro] = useState<string | null>(null)
   const subir = useMutation({
@@ -38,6 +38,11 @@ export function EnvioRelatorioPainel({ modelo, envio }: { modelo: ModeloRelatori
       <div className="card px-6 py-16 text-center text-slate-400">
         <p className="font-medium text-slate-600 dark:text-slate-300">{nome}</p>
         <p className="mt-1 text-sm">Ainda não preencheu este relatório.</p>
+        {onCancelar && (
+          <Button variant="secondary" icon={XCircle} className="mt-4" onClick={onCancelar}>
+            Cancelar envio para {nome}
+          </Button>
+        )}
       </div>
     )
   }
@@ -53,9 +58,16 @@ export function EnvioRelatorioPainel({ modelo, envio }: { modelo: ModeloRelatori
             {envio.assinadoFinal ? <Badge tone="blue">Assinado pela coordenação</Badge> : <Badge tone="amber">Falta assinatura da coordenação</Badge>}
           </div>
         </div>
-        <Button icon={Download} onClick={() => acao(() => baixarRelatorio(modelo, envio))}>
-          Baixar PDF
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {onCancelar && (
+            <Button variant="secondary" icon={XCircle} onClick={onCancelar}>
+              Cancelar envio
+            </Button>
+          )}
+          <Button icon={Download} onClick={() => acao(() => baixarRelatorio(modelo, envio))}>
+            Baixar PDF
+          </Button>
+        </div>
       </div>
 
       <RespostasLeitura campos={modelo.campos} respostas={envio.respostas} />

@@ -181,6 +181,20 @@ export async function adicionarDestinatariosRelatorio(modeloId: string, pesquisa
   if (error) throw error
 }
 
+/** Cancela o envio a UM pesquisador: remove o envio, as respostas e os PDFs assinados dele. */
+export async function cancelarEnvioRelatorio(envioId: string): Promise<void> {
+  if (USE_MOCK || !supabase) {
+    mockArquivos.delete(`${envioId}/pesquisador.pdf`)
+    mockArquivos.delete(`${envioId}/final.pdf`)
+    const i = mockEnvios.findIndex((e) => e.id === envioId)
+    if (i >= 0) mockEnvios.splice(i, 1)
+    return
+  }
+  await supabase.storage.from(BUCKET).remove([`${envioId}/pesquisador.pdf`, `${envioId}/final.pdf`])
+  const { error } = await supabase.from('relatorio_envios').delete().eq('id', envioId)
+  if (error) throw error
+}
+
 export async function definirEncerradoRelatorio(id: string, encerrado: boolean): Promise<void> {
   if (USE_MOCK || !supabase) {
     const m = mockModelos.find((x) => x.id === id)

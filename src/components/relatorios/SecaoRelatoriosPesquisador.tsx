@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, ClipboardList, Download, Loader2, Pencil } from 'lucide-react'
+import { CheckCircle2, ClipboardList, Download, Eye, Loader2, Pencil } from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { BotaoAbrirIti, BotaoEnviarPdf, PassosAssinaturaIti } from './AssinaturaIti'
@@ -118,6 +118,11 @@ export function SecaoRelatoriosPesquisador({ pesquisadorId }: { pesquisadorId?: 
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                      <Link to={`/assinar-documentos/relatorio/${e.id}/visualizar`}>
+                        <Button variant="secondary" icon={Eye}>
+                          Visualizar
+                        </Button>
+                      </Link>
                       {!e.assinadoFinal && !m.encerrado && (
                         <Link to={`/assinar-documentos/relatorio/${e.id}`}>
                           <Button variant="secondary" icon={Pencil}>
