@@ -1,7 +1,7 @@
 {
   "name": "cintesp-web",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.19.0",
   "type": "module",
   "description": "CINTESP — Sistema de gestão de quadro de funcionários (disponibilidade, horários, avisos).",
   "scripts": {

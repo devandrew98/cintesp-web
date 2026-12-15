@@ -11,7 +11,7 @@ import { usePermissoes } from '@/hooks/usePermissoes'
 import { mensagemErro, cn } from '@/lib/utils'
 
 /** Versão do app exibida em "Sobre" (mantida em sincronia com o ROADMAP). */
-const VERSAO = 'v1.2.0'
+const VERSAO = 'v1.19.0'
 
 /**
  * Tela "Administração > Configurações" (Fase 6).

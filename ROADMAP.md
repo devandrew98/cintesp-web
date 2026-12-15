@@ -11,17 +11,15 @@
 
 | Campo | Valor |
 |---|---|
-| **Versão** | `v1.3.0` |
-| **Fase atual** | ✅ **Containerizado (Docker)** — pronto para VPS + Supabase self-hosted. Ver `docs/deploy-vps.md` |
-| **Data** | 29/07/2026 |
+| **Versão** | `v1.19.0` |
+| **Fase atual** | ✅ **Em produção e em uso pela equipe** (Vercel + Supabase, deploy automático da `main`). Docker/VPS continua disponível — ver `docs/deploy-vps.md` |
+| **Data** | 15/12/2026 |
 | **Front rodando?** | Sim — `npm run dev` → http://localhost:5180 |
 | **Repositório** | 🔒 privado — `github.com/devandrew98/cintesp-web` (branch `main`) |
 | **Banco (Supabase)** | ✅ Conectado e em uso — projeto `qjdvahlcxxkafotlnzrb` (auth + todas as telas) |
 | **Modo de dados** | `VITE_USE_MOCK=false` (banco real Supabase) |
 
-**Resumo em uma linha:** app completo e **pronto para o servidor** — login, todas as telas
-no banco real, quadro/avisos ao vivo (realtime), importação de planilha de participantes e
-**controle de acesso por papel**: só o administrador vê e usa a área de Administração.
+**Resumo em uma linha:** plataforma completa da equipe — quadro e avisos ao vivo, pesquisadores e perfis, chamados, projetos e tarefas, ponto por QR e ranking de horas, patrimônio/inventário com assinatura digital de termos, documentos, visitas e eventos, agendamento de avaliações e **relatórios preenchidos online (com fotos e assinatura do CINTESP)** — tudo com **controle de acesso por papel**.
 
 ### ✅ Antes de subir para o servidor — checklist
 
@@ -177,6 +175,82 @@ Legenda: ✅ concluída · 🚧 em andamento · ⬜ pendente
 ---
 
 ## 📝 Changelog
+
+### v1.19.0 — 15/12/2026
+- **Relatórios — evolução completa** (a partir da v1.18.0):
+  - **Cancelar envio** a um pesquisador específico (apaga respostas, fotos e PDFs dele); pode reenviar depois por "Enviar a mais pessoas".
+  - **Editar relatório já enviado** (`/admin/relatorios/:id/editar`): acrescenta campos/colunas, renomeia e reordena **sem apagar respostas**. Campos e colunas que já existem ficam travados (não removem nem mudam de tipo). Quem já enviou vê "Há campos novos para preencher" e completa em "Editar respostas".
+  - **Campo "Fotos"** (campo solto e coluna de tabela): upload pelo pesquisador, miniaturas na tela e fotos no PDF (grade de 3 por linha; 2 por linha dentro da célula). Fotos reduzidas no envio (1280 px, qualidade 0,75), apagadas do Storage quando removidas, e na exclusão do envio/relatório. **Confirmação** "Tem certeza que deseja excluir essa imagem do seu formulário?". Migração: `docs/supabase-relatorios-fotos.sql`.
+  - **Limite de linhas** do texto longo agora é aplicado de verdade (conta as linhas como o PDF quebra), com contador "x/y linhas" e validação no envio.
+  - **Visualizar** (pesquisador): mostra o PDF final no papel timbrado, página a página; exibe a versão assinada quando existir.
+  - **Revisar e Assinar** com a **assinatura do CINTESP** (a mesma de "Minha assinatura"), no lugar do gov.br: o pesquisador confere o relatório, vê a moldura onde a assinatura entra, aceita os termos e assina. A coordenação assina por cima na linha da direita (`/admin/relatorios/:id/assinar/:envioId`). Editar respostas depois invalida a assinatura do pesquisador. Removido `AssinaturaIti.tsx`.
+- **Visitas e Eventos:** capas dos cartões com tamanho padronizado (16:9), independentemente da foto.
+- A versão do app ("Sobre", `package.json`) estava desatualizada e foi sincronizada; criadas as tags `v1.4.0` a `v1.19.0` para todo o período de 30/07 a 15/12/2026.
+
+### v1.18.0 — 09/12/2026
+- **Relatórios (formulários preenchidos pelos pesquisadores):** o administrador monta o relatório (título, subtítulo, campos: dado do cadastro, texto, texto longo, número, data, período, lista de opções, tabela e título de seção), escolhe "Todos" ou pesquisadores específicos e envia. O pesquisador recebe popup ao entrar, preenche em **Assinaturas e Relatórios** (antiga "Assinar documentos") e envia. Em tabelas, o pesquisador adiciona linhas mas não altera colunas.
+- Administração > **Relatórios**: cartões com progresso, tela por relatório (quem enviou / quem falta, ver respostas, baixar PDF de um ou **ZIP com todos**, enviar a mais pessoas, encerrar, excluir). PDF no **papel timbrado** oficial, com "Local e data" e linhas de assinatura. Migração: `docs/supabase-relatorios.sql`.
+- Tudo em páginas inteiras (sem modais) para dar mais área de visualização.
+- **Esqueci minha senha:** link no login, e-mail de redefinição e página `/redefinir-senha`. Requer `/redefinir-senha` nos *Redirect URLs* do Supabase.
+
+### v1.17.0 — 08/12/2026
+- **Documentos:** links do Google Drive.
+- **Horários (administração):** calendário semanal.
+
+### v1.16.0 — 25/11/2026
+- **Projetos:** permissões por projeto, ordem e conferência de tarefas, data de início e aba **Gráficos**.
+- **Minha Área de Trabalho:** "Minhas tarefas" com período/formato e criação direta; rolagem nas tarefas e afazeres; correção de permissão ao criar grupo.
+- **Assinatura de e-mail:** modelo SisLAB.
+
+### v1.15.0 — 24/11/2026
+- **Projetos** em página inteira, com capa, "Seus projetos" e tarefas estilo Trello/Notion; **grupos de tarefas**, progresso automático, links do Drive/WhatsApp.
+- **Meus Afazeres:** agenda pessoal, tarefas e anotações; seletor Agenda geral / Minha agenda.
+- **Minha área de trabalho** vira a página inicial (disponibilidade e aniversariantes movidos).
+
+### v1.14.0 — 12/11/2026
+- **Popups ao entrar** (responsivos, "Não me avise novamente", aviso novo).
+- **Visitas e Eventos:** registro institucional com fotos, atas e relatório Word/PDF; participantes nos eventos; projetos colaborativos.
+
+### v1.13.0 — 05/11/2026
+- **Ranking e Registro de Ponto:** escolher o mês, baixar ranking do mês; atalho "+" para lançar entrada/saída faltante.
+- **Agendamento de avaliações:** formulário público e área do **Pesquisador Avaliador**.
+- **Agenda da equipe** própria (Programação) e Home-Office por turno.
+
+### v1.12.0 — 29/10/2026
+- **Inventário Patrimonial (admin):** fotos, ofício de tombamento, planilha, nota fiscal (PDF/XML) com leitura dos dados, botão Buscar produto.
+- **PWA:** puxar para atualizar no app instalado.
+
+### v1.11.0 — 21/10/2026
+- **Assinatura digital de termos de empréstimo:** assinatura do CINTESP aplicada no PDF; o termo é enviado para assinatura direto do "Novo empréstimo" e assinado pelo pesquisador em "Assinar documentos".
+
+### v1.10.0 — 21/10/2026
+- **Ranking de horas trabalhadas** e horas semanais feitas; ajustes na conta de horas finais; horas visíveis para administradores.
+
+### v1.9.0 — 08/10/2026
+- **Ponto por QR Code** (autoatendimento), aba **Registro de Ponto**, **Meu Acesso** e página de QR de acesso; lançar **Falta**; apagar registro; observações na planilha final.
+- Limite de tamanho de arquivos em Documentos e mensagem na abertura de chamado.
+
+### v1.8.0 — 09/09/2026
+- **Assinatura de e-mail:** nova aba de geração (logo embutida, PNG, Public Sans).
+- **Aniversariantes:** modal de aniversário com mensagem de parabéns no WhatsApp.
+
+### v1.7.0 — 18/08/2026
+- **Documentos** para pesquisadores (nova aba).
+- **Projetos de pesquisa** com equipe e chat privado; pesquisadores externos podem visualizar sem editar; novo favicon.
+
+### v1.6.0 — 11/08/2026
+- **Notificações por e-mail:** automático em chamado respondido e aviso publicado (Edge Function `notificar-email`, Google Apps Script e confirmação de e-mail). Docs em `docs/notificacoes-email.md`.
+
+### v1.5.0 — 04/08/2026
+- **Consignados:** controle de patrimônio e empréstimos (nova área admin), vários itens por protocolo e PDF no papel timbrado.
+- **Pesquisadores:** sem login pode excluir; com login só desativa; dados completos do perfil (CPF sem borrar); escolha das próprias áreas de atuação.
+- **Dashboard:** aniversariantes do mês; botão Atualizar (F5).
+- **Chamados:** detalhe completo e chat entre solicitante e administrador.
+
+### v1.4.0 — 31/07/2026
+- **Meu Perfil** (editar dados, foto de perfil no Storage), **chamados** abertos por todos (24h, foto/anexo, notificação) com gestão admin e papel **Participante**; compartilhamento no WhatsApp.
+- Página unificada de **Pesquisadores** (usuários + alunos), desativar em vez de excluir, responsável de aluno/IC.
+- Marca: logo oficial CINTESP.Br (claro/escuro). Correções de resiliência a migrações pendentes e de mensagens de erro.
 
 ### v1.3.0 — 29/07/2026
 - **Rodada de correções a partir da revisão em PDF.** Vários botões eram decorativos
