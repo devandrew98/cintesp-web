@@ -5,14 +5,16 @@ import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/Field'
 import { importarRegistros } from '@/data/propriedade'
-import { lerPlanilha, type PlanilhaLida } from '@/lib/planilha'
+import { lerPlanilha } from '@/lib/planilha'
 import {
   campoDe,
   ehDuplicado,
+  juntarAbas,
   linhaParaRegistro,
   mapearColunasRegistro,
   rotuloOpcao,
   validarRegistro,
+  type LinhaPlanilha,
   type ModeloRegistro,
   type RegistroPI,
 } from '@/lib/propriedade'
@@ -35,21 +37,21 @@ export function ImportarRegistros({
 }) {
   const qc = useQueryClient()
   const [arquivo, setArquivo] = useState<File | null>(null)
-  const [planilha, setPlanilha] = useState<PlanilhaLida | null>(null)
+  const [planilha, setPlanilha] = useState<{ colunas: string[]; linhas: LinhaPlanilha[]; abas: string[]; aba: string } | null>(null)
   const [mapa, setMapa] = useState<Record<string, string>>({})
   const [marcadas, setMarcadas] = useState<Set<number>>(new Set())
   const [lendo, setLendo] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
 
   /** Cada linha convertida, com avisos, duplicidade e o que impede de importar. */
-  const calcular = (p: PlanilhaLida, m: Record<string, string>) => {
+  const calcular = (p: NonNullable<typeof planilha>, m: Record<string, string>) => {
     const jaExistem = existentes.map((r) => r.dados)
-    return p.linhas.map((linha, i) => {
-      const { dados, avisos } = linhaParaRegistro(modelo, linha, m)
-      const erros = validarRegistro(modelo, dados)
-      const duplicado = ehDuplicado(modelo, dados, [...jaExistem, ...p.linhas.slice(0, i).map((l) => linhaParaRegistro(modelo, l, m).dados)])
-      return { dados, avisos, erros, duplicado, numero: p.numerosLinha[i] }
-    })
+    const convertidas = p.linhas.map((l) => ({ ...linhaParaRegistro(modelo, l.valores, m, l.aba), aba: l.aba, numero: l.numero }))
+    return convertidas.map((l, i) => ({
+      ...l,
+      erros: validarRegistro(modelo, l.dados),
+      duplicado: ehDuplicado(modelo, l.dados, [...jaExistem, ...convertidas.slice(0, i).map((x) => x.dados)]),
+    }))
   }
   const linhas = useMemo(
     () => (planilha ? calcular(planilha, mapa) : []),
@@ -58,14 +60,17 @@ export function ImportarRegistros({
   )
 
   /** Por padrão sobem as válidas que ainda não existem. */
-  const marcarPadrao = (p: PlanilhaLida, m: Record<string, string>) =>
+  const marcarPadrao = (p: NonNullable<typeof planilha>, m: Record<string, string>) =>
     setMarcadas(new Set(calcular(p, m).flatMap((l, i) => (l.erros.length === 0 && !l.duplicado ? [i] : []))))
 
   async function ler(f: File, aba?: string) {
     setErro(null)
     setLendo(true)
     try {
-      const p = await lerPlanilha(f, aba)
+      // Sem aba escolhida, lê todas e junta.
+      const primeira = await lerPlanilha(f, aba)
+      const outras = aba ? [] : await Promise.all(primeira.abas.filter((a) => a !== primeira.aba).map((a) => lerPlanilha(f, a)))
+      const p = { ...juntarAbas([primeira, ...outras]), abas: primeira.abas, aba: aba ?? '' }
       const m = mapearColunasRegistro(modelo, p.colunas)
       setArquivo(f)
       setPlanilha(p)
@@ -116,7 +121,8 @@ export function ImportarRegistros({
         </label>
         {arquivo && <span className="min-w-0 flex-1 truncate text-sm text-slate-500">{arquivo.name}</span>}
         {planilha && planilha.abas.length > 1 && (
-          <Select className="w-44" value={planilha.aba} onChange={(e) => arquivo && ler(arquivo, e.target.value)}>
+          <Select className="w-44" value={planilha.aba} onChange={(e) => arquivo && ler(arquivo, e.target.value || undefined)}>
+            <option value="">Todas as abas</option>
             {planilha.abas.map((a) => (
               <option key={a}>{a}</option>
             ))}
@@ -194,7 +200,9 @@ export function ImportarRegistros({
                         }
                       />
                     </td>
-                    <td className="px-3 py-2 text-slate-400">{l.numero}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-slate-400">
+                      {planilha.abas.length > 1 ? `${l.aba} · ${l.numero}` : l.numero}
+                    </td>
                     <td className="px-3 py-2">{l.dados[modelo.campoTitulo] || '—'}</td>
                     <td className="px-3 py-2">{rotuloOpcao(categoria, l.dados[modelo.campoCategoria])}</td>
                     <td className="px-3 py-2">{l.dados[modelo.campoNumero] || '—'}</td>

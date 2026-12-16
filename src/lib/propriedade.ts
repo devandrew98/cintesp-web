@@ -87,10 +87,10 @@ export const CATEGORIAS_PATENTE: Opcao[] = [
 
 export const STATUS_PATENTE: Opcao[] = [
   { value: 'elaboracao', label: 'Em elaboração', sinonimos: ['elaboracao', 'redacao'] },
-  { value: 'depositado', label: 'Depositado (pedido)', sinonimos: ['depositado', 'deposito', 'pedido', 'protocolado'] },
+  { value: 'depositado', label: 'Depositado (pedido)', sinonimos: ['depositado', 'deposito', 'pedido', 'protocolado', 'requerido', 'requerida', 'rrequerida'] },
   { value: 'publicado', label: 'Publicado', sinonimos: ['publicado'] },
   { value: 'exame', label: 'Em exame', sinonimos: ['em exame', 'exame'] },
-  { value: 'concedido', label: 'Concedido / Registrado', sinonimos: ['concedido', 'concedida', 'registrado', 'registrada', 'deferido'] },
+  { value: 'concedido', label: 'Concedido / Registrado', sinonimos: ['concedido', 'concedida', 'concdedida', 'registrado', 'registrada', 'deferido', 'registro de di em vigor', 'para confeccao do folheto de registro', 'em vigor'] },
   { value: 'indeferido', label: 'Indeferido', sinonimos: ['indeferido', 'indeferida'] },
   { value: 'arquivado', label: 'Arquivado', sinonimos: ['arquivado', 'arquivada'] },
   { value: 'extinto', label: 'Extinto / Expirado', sinonimos: ['extinto', 'expirado', 'extinta', 'expirada'] },
@@ -127,9 +127,10 @@ export const MODELO_PATENTE: ModeloRegistro = {
   campos: [
     { id: 'titulo', rotulo: 'Título', tipo: 'texto', obrigatorio: true, inteiro: true, sinonimos: ['titulo da patente', 'nome', 'nome da patente', 'patente', 'invencao'] },
     { id: 'categoria', rotulo: 'Categoria', tipo: 'selecao', opcoes: CATEGORIAS_PATENTE, obrigatorio: true, sinonimos: ['tipo', 'natureza', 'modalidade', 'tipo de registro'] },
-    { id: 'numero', rotulo: 'Número do pedido / registro', tipo: 'texto', ajuda: 'Ex.: BR 10 2025 000000-0', sinonimos: ['numero', 'numero do pedido', 'numero do registro', 'numero da patente', 'n do pedido', 'processo', 'protocolo'] },
+    { id: 'numero', rotulo: 'Número do pedido / registro', tipo: 'texto', ajuda: 'Ex.: BR 10 2025 000000-0', sinonimos: ['numero', 'numero do pedido', 'numero do registro', 'numero de registro', 'numero da patente', 'n do pedido', 'processo', 'protocolo'] },
     { id: 'status', rotulo: 'Situação', tipo: 'selecao', opcoes: STATUS_PATENTE, sinonimos: ['situacao', 'status', 'fase'] },
     { id: 'dataDeposito', rotulo: 'Data do depósito', tipo: 'data', sinonimos: ['deposito', 'data de deposito', 'data do pedido'] },
+    { id: 'dataPublicacao', rotulo: 'Data da publicação', tipo: 'data', sinonimos: ['publicacao', 'data de publicacao'] },
     { id: 'dataConcessao', rotulo: 'Data da concessão', tipo: 'data', sinonimos: ['concessao', 'data de concessao', 'data de registro', 'data do registro'] },
     { id: 'vigenciaAte', rotulo: 'Vigência até', tipo: 'data', ajuda: 'Em branco, é calculada pela categoria e pelas datas (confira no INPI).', sinonimos: ['vigencia', 'validade', 'vigencia ate', 'valido ate', 'expiracao'] },
     { id: 'inventores', rotulo: 'Inventores / autores', tipo: 'texto', inteiro: true, sinonimos: ['inventores', 'inventor', 'autores', 'autor', 'criadores'] },
@@ -258,11 +259,36 @@ function casarOpcao(opcoes: Opcao[], texto: string): string | undefined {
   return opcoes.find((o) => o.value === t || normalizarTexto(o.label) === t || o.sinonimos?.includes(t))?.value
 }
 
+/** Tipo de proteção pelo número do INPI: BR 10 (invenção), 13 (adição), 20 (utilidade), 30 (desenho), 51 (programa). */
+export function categoriaPeloNumero(numero: string): string {
+  const n = numero.trim().toUpperCase()
+  const br = n.match(/^BR[\s-]*(10|13|20|30|51)/)?.[1]
+  if (br) return { '10': 'pi', '13': 'adicao', '20': 'mu', '30': 'desenho', '51': 'software' }[br]!
+  // Numeração antiga do INPI: "PI 1003925-2", "MU 8900000-0", "DI 6900000-0".
+  const antigo = n.match(/^(PI|MU|DI)[\s-]*\d/)?.[1]
+  return antigo ? { PI: 'pi', MU: 'mu', DI: 'desenho' }[antigo]! : ''
+}
+
+export interface LinhaPlanilha {
+  valores: Record<string, string>
+  aba: string
+  numero: number
+}
+
+/** Junta as linhas de várias abas (ex.: "Patentes" e "Desenho Industrial") numa lista só. */
+export function juntarAbas(planilhas: { aba: string; colunas: string[]; linhas: Record<string, string>[]; numerosLinha: number[] }[]) {
+  return {
+    colunas: [...new Set(planilhas.flatMap((p) => p.colunas))],
+    linhas: planilhas.flatMap((p) => p.linhas.map((valores, i): LinhaPlanilha => ({ valores, aba: p.aba, numero: p.numerosLinha[i] }))),
+  }
+}
+
 /** Converte uma linha da planilha em dados do registro; `avisos` explica o que foi ajustado. */
 export function linhaParaRegistro(
   m: ModeloRegistro,
   linha: Record<string, string>,
   mapa: Record<string, string>,
+  aba = '',
 ): { dados: DadosRegistro; avisos: string[] } {
   const dados: DadosRegistro = {}
   const avisos: string[] = []
@@ -282,11 +308,19 @@ export function linhaParaRegistro(
         avisos.push(`${c.rotulo}: "${bruto}" não reconhecido${outro ? ' (ficou como Outro)' : ''}`)
       }
     } else {
-      dados[c.id] = bruto
+      // Quebras de linha perdidas no meio do texto viram espaço; autores separados por "/" viram vírgula.
+      if (c.tipo === 'longo') dados[c.id] = bruto
+      else if (c.id === 'inventores') dados[c.id] = bruto.split(/\s*\/\s*/).map((n) => n.replace(/\s+/g, ' ').trim()).filter(Boolean).join(', ')
+      else dados[c.id] = bruto.replace(/\s+/g, ' ')
     }
   }
   // Sem categoria/tipo na planilha: assume o mais comum para não travar a importação.
-  if (!dados.categoria) dados.categoria = m.tipo === 'patente' ? 'outro' : 'actc'
+  if (!dados.categoria) {
+    dados.categoria =
+      m.tipo === 'acordo'
+        ? 'actc'
+        : categoriaPeloNumero(dados.numero ?? '') || casarOpcao(campoDe(m, 'categoria')!.opcoes!, aba) || 'outro'
+  }
   return { dados: completarDados(m, dados), avisos }
 }
 

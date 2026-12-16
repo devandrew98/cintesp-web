@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  categoriaPeloNumero,
   completarDados,
   ehDuplicado,
   linhaParaRegistro,
@@ -49,5 +50,19 @@ describe('patentes e acordos', () => {
     expect(situacaoPrazo('2026-12-15', hoje)).toBe('vencido')
     expect(situacaoPrazo('2027-01-30', hoje)).toBe('a_vencer')
     expect(situacaoPrazo('2028-01-01', hoje)).toBe('em_dia')
+  })
+
+  it('entende a planilha do CINTESP: sem coluna de categoria e com situações escritas de outro jeito', () => {
+    const colunas = ['NÚMERO DE REGISTRO', 'TÍTULO', 'DATA DE DEPÓSITO', 'DATA DE PUBLICAÇÃO', 'DATA DE CONCESSÃO', 'STATUS', 'AUTORES']
+    const mapa = mapearColunasRegistro(MODELO_PATENTE, colunas)
+    const r = linhaParaRegistro(
+      MODELO_PATENTE,
+      { 'NÚMERO DE REGISTRO': 'BR 30 2025 000232 0', TÍTULO: '\nBancada', 'DATA DE PUBLICAÇÃO': '2025-02-01', STATUS: 'Para confecção do folheto de registro', AUTORES: 'Ana / Bia / \nCaio' },
+      mapa,
+      'Desenho Industrial',
+    )
+    expect(r.dados).toMatchObject({ categoria: 'desenho', status: 'concedido', dataPublicacao: '2025-02-01', inventores: 'Ana, Bia, Caio' })
+    expect(r.avisos).toEqual([])
+    expect(['BR-102016008499-7 A2', 'BR-202015020471-Y1', 'PI 1003925-2', '123'].map(categoriaPeloNumero)).toEqual(['pi', 'mu', 'pi', ''])
   })
 })
