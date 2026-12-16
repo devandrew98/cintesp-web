@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest'
+import {
+  completarDados,
+  ehDuplicado,
+  linhaParaRegistro,
+  mapearColunasRegistro,
+  MODELO_ACORDO,
+  MODELO_PATENTE,
+  situacaoPrazo,
+  validarRegistro,
+  vigenciaPrevista,
+} from './propriedade'
+
+describe('patentes e acordos', () => {
+  it('calcula a vigência por categoria', () => {
+    expect(vigenciaPrevista('pi', '2025-03-10', '')).toBe('2045-03-10')
+    expect(vigenciaPrevista('mu', '2025-03-10', '')).toBe('2040-03-10')
+    expect(vigenciaPrevista('marca', '2024-01-01', '2025-06-02')).toBe('2035-06-02')
+    expect(vigenciaPrevista('software', '2025-03-10', '')).toBe('2075-12-31')
+    expect(completarDados(MODELO_PATENTE, { categoria: 'pi', dataDeposito: '2025-01-01', vigenciaAte: '2030-01-01' }).vigenciaAte).toBe('2030-01-01')
+  })
+
+  it('reconhece colunas, datas e categorias da planilha', () => {
+    const mapa = mapearColunasRegistro(MODELO_PATENTE, ['Nome da patente', 'Tipo', 'Número do pedido', 'Data de depósito'])
+    const { dados, avisos } = linhaParaRegistro(
+      MODELO_PATENTE,
+      { 'Nome da patente': 'Cadeira', Tipo: 'Software', 'Número do pedido': 'BR 51 2025 000001-0', 'Data de depósito': '10/03/2025' },
+      mapa,
+    )
+    expect(dados).toMatchObject({ titulo: 'Cadeira', categoria: 'software', dataDeposito: '2025-03-10', vigenciaAte: '2075-12-31' })
+    expect(avisos).toEqual([])
+  })
+
+  it('categoria desconhecida vira "Outro" com aviso', () => {
+    const r = linhaParaRegistro(MODELO_PATENTE, { Título: 'X', Categoria: 'zzz' }, mapearColunasRegistro(MODELO_PATENTE, ['Título', 'Categoria']))
+    expect(r.dados.categoria).toBe('outro')
+    expect(r.avisos).toHaveLength(1)
+  })
+
+  it('acha duplicado por número (ignorando pontuação) ou por título', () => {
+    expect(ehDuplicado(MODELO_PATENTE, { titulo: 'A', numero: 'BR10-2025' }, [{ titulo: 'B', numero: 'br 10 2025' }])).toBe(true)
+    expect(ehDuplicado(MODELO_PATENTE, { titulo: 'Ação' }, [{ titulo: 'acao' }])).toBe(true)
+    expect(ehDuplicado(MODELO_PATENTE, { titulo: 'A', numero: '1' }, [{ titulo: 'A', numero: '2' }])).toBe(false)
+  })
+
+  it('valida acordo e prazo', () => {
+    expect(validarRegistro(MODELO_ACORDO, { titulo: 't', parceiro: 'UFU', categoria: 'actc', dataInicio: '2026-01-02', dataFim: '2026-01-01' })).toHaveLength(1)
+    const hoje = new Date(2026, 11, 16)
+    expect(situacaoPrazo('2026-12-15', hoje)).toBe('vencido')
+    expect(situacaoPrazo('2027-01-30', hoje)).toBe('a_vencer')
+    expect(situacaoPrazo('2028-01-01', hoje)).toBe('em_dia')
+  })
+})

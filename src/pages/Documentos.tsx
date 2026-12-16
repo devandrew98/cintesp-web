@@ -1,5 +1,8 @@
 import { ehLinkDrive } from '@/lib/documentos'
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { AbaRegistros } from '@/components/propriedade/AbaRegistros'
+import { MODELO_ACORDO, MODELO_PATENTE } from '@/lib/propriedade'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   FolderOpen,
@@ -39,13 +42,50 @@ import { usePermissoes } from '@/hooks/usePermissoes'
 import { formatDateBR, mensagemErro } from '@/lib/utils'
 import type { CategoriaDocumento, DepartamentoDocumento, Documento } from '@/types'
 
+const ABAS = [
+  { id: 'documentos', label: 'Documentos' },
+  { id: 'patentes', label: 'Patentes' },
+  { id: 'acordos', label: 'Acordos de Cooperação - ACTC' },
+] as const
+
+/** Página "Documentos": biblioteca, patentes e acordos de cooperação em abas (a aba fica na URL). */
+export function DocumentosPage() {
+  const [params, setParams] = useSearchParams()
+  const aba = ABAS.find((a) => a.id === params.get('aba'))?.id ?? 'documentos'
+  return (
+    <div>
+      <div className="mb-4 inline-flex max-w-full flex-wrap rounded-xl border border-slate-200 p-1 dark:border-slate-700" role="group" aria-label="Seções de documentos">
+        {ABAS.map((a) => (
+          <button
+            key={a.id}
+            type="button"
+            aria-pressed={aba === a.id}
+            onClick={() => setParams(a.id === 'documentos' ? {} : { aba: a.id }, { replace: true })}
+            className={`rounded-lg px-4 py-1.5 text-sm font-medium ${aba === a.id ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'}`}
+          >
+            {a.label}
+          </button>
+        ))}
+      </div>
+
+      {aba === 'documentos' && <BibliotecaDocumentos />}
+      {aba === 'patentes' && (
+        <AbaRegistros key="patente" modelo={MODELO_PATENTE} titulo="Patentes" subtitulo="Patentes e registros de propriedade intelectual do CINTESP (INPI)." />
+      )}
+      {aba === 'acordos' && (
+        <AbaRegistros key="acordo" modelo={MODELO_ACORDO} titulo="Acordos de Cooperação - ACTC" subtitulo="Acordos, convênios e termos firmados com instituições parceiras." />
+      )}
+    </div>
+  )
+}
+
 /**
  * "Documentos" — biblioteca de arquivos disponibilizados pela administração
  * (formulários, manuais, políticas etc.), na área dos pesquisadores.
  * Qualquer usuário logado vê e baixa; enviar/editar/excluir é só admin
  * (escondido aqui por conforto — o banco é quem realmente barra, via RLS).
  */
-export function DocumentosPage() {
+function BibliotecaDocumentos() {
   const qc = useQueryClient()
   const { ehAdmin } = usePermissoes()
 
