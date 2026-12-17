@@ -9,6 +9,7 @@ import {
   FileSpreadsheet,
   FileText,
   Loader2,
+  MapPin,
   PackageSearch,
   Pencil,
   Plus,
@@ -23,6 +24,7 @@ import { ItemInventarioModal } from '@/components/inventario/ItemInventarioModal
 import { ItemInventarioDetalhe } from '@/components/inventario/ItemInventarioDetalhe'
 import { linkBuscaProduto } from '@/lib/buscaProduto'
 import { ImportarInventarioModal } from '@/components/inventario/ImportarInventarioModal'
+import { PreencherLocalizacoes } from '@/components/inventario/PreencherLocalizacoes'
 import {
   atualizarStatusVistoria,
   baixarFoto,
@@ -74,6 +76,7 @@ export function InventarioPage() {
   const [vendoId, setVendoId] = useState<string | null>(null)
   const [excluir, setExcluir] = useState<ItemInventario | null>(null)
   const [importando, setImportando] = useState(false)
+  const [preenchendoLocais, setPreenchendoLocais] = useState(false)
   const [aviso, setAviso] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null)
   const [ocupado, setOcupado] = useState<string | null>(null) // id do item com operação em curso
 
@@ -201,10 +204,28 @@ export function InventarioPage() {
     setFormAberto(true)
   }
 
+  if (preenchendoLocais) {
+    return (
+      <AdminShell>
+        <PreencherLocalizacoes
+          itens={itens}
+          onVoltar={() => setPreenchendoLocais(false)}
+          onConcluido={(texto, ok) => {
+            setAviso({ tipo: ok ? 'ok' : 'erro', texto })
+            setPreenchendoLocais(false)
+          }}
+        />
+      </AdminShell>
+    )
+  }
+
   return (
     <AdminShell
       actions={
           <>
+            <Button variant="secondary" icon={MapPin} onClick={() => setPreenchendoLocais(true)} disabled={itens.length === 0}>
+              Localizações
+            </Button>
             <Button variant="secondary" icon={FileSpreadsheet} onClick={() => setImportando(true)}>
               Importar
             </Button>

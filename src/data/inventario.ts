@@ -199,6 +199,22 @@ export async function atualizarStatusVistoria(id: string, status: StatusVistoria
   if (error) throw erroAmigavel(error)
 }
 
+/** Grava SÓ a localização (os demais campos ficam como estão). */
+export async function atualizarLocalizacao(id: string, localizacao: string): Promise<void> {
+  const valor = localizacao.trim()
+  if (!valor) return
+  if (USE_MOCK || !supabase) {
+    const item = mockItens.find((x) => x.id === id)
+    if (!item) throw new Error('Item não encontrado.')
+    item.localizacao = valor
+    item.atualizadoEm = new Date().toISOString()
+    return
+  }
+  const { data, error } = await supabase.from('inventario_itens').update({ localizacao: valor }).eq('id', id).select('id')
+  if (error) throw erroAmigavel(error)
+  if (!data?.length) throw new Error('Você não tem permissão para esta operação.')
+}
+
 /** Apaga o item, as fotos e a nota anexada (sem deixar arquivo órfão). Só admin (RLS). */
 export async function excluirItemInventario(
   id: string,
