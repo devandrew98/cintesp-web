@@ -46,7 +46,9 @@ export function ImportarRegistros({
   /** Cada linha convertida, com avisos, duplicidade e o que impede de importar. */
   const calcular = (p: NonNullable<typeof planilha>, m: Record<string, string>) => {
     const jaExistem = existentes.map((r) => r.dados)
-    const convertidas = p.linhas.map((l) => ({ ...linhaParaRegistro(modelo, l.valores, m, l.aba), aba: l.aba, numero: l.numero }))
+    // Linhas sem nada nas colunas importadas (ex.: só a numeração) não entram.
+    const comDados = p.linhas.filter((l) => Object.values(m).some((c) => c && l.valores[c]?.trim()))
+    const convertidas = comDados.map((l) => ({ ...linhaParaRegistro(modelo, l.valores, m, l.aba), aba: l.aba, numero: l.numero }))
     return convertidas.map((l, i) => ({
       ...l,
       erros: validarRegistro(modelo, l.dados),

@@ -65,4 +65,15 @@ describe('patentes e acordos', () => {
     expect(r.avisos).toEqual([])
     expect(['BR-102016008499-7 A2', 'BR-202015020471-Y1', 'PI 1003925-2', '123'].map(categoriaPeloNumero)).toEqual(['pi', 'mu', 'pi', ''])
   })
+
+  it('entende o controle de ACTCs: sem título, com código repetido entre instituições', () => {
+    const mapa = mapearColunasRegistro(MODELO_ACORDO, ['Nº', 'Código', 'Instituição', 'Categoria', 'Status', 'Data de Assinatura', 'Vigência'])
+    const ler = (parceiro: string) =>
+      linhaParaRegistro(MODELO_ACORDO, { 'Nº': '1', Código: 'CL 01/2024', Instituição: parceiro, Categoria: 'Clube', Status: 'Em processo', Vigência: '2026-07-16' }, mapa)
+    const a = ler('Praia Clube')
+    expect(a.dados).toMatchObject({ titulo: 'ACTC - Praia Clube', numero: 'CL 01/2024', tipoParceiro: 'Clube', categoria: 'actc', status: 'processo', dataFim: '2026-07-16' })
+    expect(a.avisos).toEqual([])
+    expect(ehDuplicado(MODELO_ACORDO, ler('PPGEB').dados, [a.dados])).toBe(false)
+    expect(ehDuplicado(MODELO_ACORDO, a.dados, [a.dados])).toBe(true)
+  })
 })

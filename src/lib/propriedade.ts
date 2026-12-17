@@ -107,6 +107,7 @@ export const TIPOS_ACORDO: Opcao[] = [
 ]
 
 export const STATUS_ACORDO: Opcao[] = [
+  { value: 'processo', label: 'Em processo', sinonimos: ['em processo', 'processo', 'em andamento'] },
   { value: 'negociacao', label: 'Em negociação', sinonimos: ['negociacao', 'em negociacao', 'minuta'] },
   { value: 'assinatura', label: 'Em assinatura', sinonimos: ['assinatura', 'em assinatura', 'tramitando', 'em tramitacao'] },
   { value: 'vigente', label: 'Vigente', sinonimos: ['vigente', 'ativo', 'assinado'] },
@@ -160,12 +161,13 @@ export const MODELO_ACORDO: ModeloRegistro = {
     { id: 'titulo', rotulo: 'Título / objeto resumido', tipo: 'texto', obrigatorio: true, inteiro: true, sinonimos: ['titulo', 'objeto resumido', 'nome', 'acordo', 'nome do acordo'] },
     { id: 'parceiro', rotulo: 'Instituição parceira', tipo: 'texto', obrigatorio: true, sinonimos: ['parceiro', 'instituicao', 'instituicao parceira', 'empresa', 'convenente', 'participe'] },
     { id: 'cnpj', rotulo: 'CNPJ do parceiro', tipo: 'texto', sinonimos: ['cnpj'] },
+    { id: 'tipoParceiro', rotulo: 'Categoria do parceiro', tipo: 'texto', ajuda: 'Ex.: Clube, PPG, Associação', sinonimos: ['categoria', 'tipo de parceiro', 'segmento'] },
     { id: 'categoria', rotulo: 'Tipo de instrumento', tipo: 'selecao', opcoes: TIPOS_ACORDO, obrigatorio: true, sinonimos: ['tipo', 'tipo de acordo', 'instrumento', 'modalidade'] },
-    { id: 'numero', rotulo: 'Número / processo', tipo: 'texto', sinonimos: ['numero', 'processo', 'numero do processo', 'numero do acordo', 'n do acordo', 'sei'] },
+    { id: 'numero', rotulo: 'Número / processo', tipo: 'texto', sinonimos: ['codigo', 'numero', 'processo', 'numero do processo', 'numero do acordo', 'n do acordo', 'sei'] },
     { id: 'status', rotulo: 'Situação', tipo: 'selecao', opcoes: STATUS_ACORDO, sinonimos: ['situacao', 'status'] },
     { id: 'dataAssinatura', rotulo: 'Data de assinatura', tipo: 'data', sinonimos: ['assinatura', 'data de assinatura', 'assinado em'] },
     { id: 'dataInicio', rotulo: 'Início da vigência', tipo: 'data', sinonimos: ['inicio', 'inicio da vigencia', 'data de inicio', 'vigencia inicio'] },
-    { id: 'dataFim', rotulo: 'Fim da vigência', tipo: 'data', sinonimos: ['fim', 'fim da vigencia', 'termino', 'data de termino', 'data fim', 'vigencia fim', 'validade'] },
+    { id: 'dataFim', rotulo: 'Fim da vigência', tipo: 'data', sinonimos: ['fim', 'fim da vigencia', 'termino', 'data de termino', 'data fim', 'vigencia fim', 'validade', 'vigencia'] },
     { id: 'valor', rotulo: 'Valor (se houver)', tipo: 'texto', ajuda: 'Ex.: R$ 50.000,00 ou "sem repasse"', sinonimos: ['valor', 'valor total', 'recurso'] },
     { id: 'coordenador', rotulo: 'Coordenador no CINTESP', tipo: 'texto', sinonimos: ['coordenador', 'responsavel', 'coordenador do projeto'] },
     { id: 'contato', rotulo: 'Contato no parceiro', tipo: 'texto', sinonimos: ['contato', 'email', 'contato do parceiro'] },
@@ -315,6 +317,8 @@ export function linhaParaRegistro(
     }
   }
   // Sem categoria/tipo na planilha: assume o mais comum para não travar a importação.
+  // Controle de ACTCs sem coluna de título: o parceiro identifica o acordo.
+  if (m.tipo === 'acordo' && !dados.titulo && dados.parceiro) dados.titulo = `ACTC - ${dados.parceiro}`
   if (!dados.categoria) {
     dados.categoria =
       m.tipo === 'acordo'
@@ -329,6 +333,10 @@ export function ehDuplicado(m: ModeloRegistro, dados: DadosRegistro, existentes:
   const num = normalizarTexto(dados[m.campoNumero]).replace(/[^a-z0-9]/g, '')
   const tit = normalizarTexto(dados[m.campoTitulo])
   return existentes.some((e) => {
+    // O mesmo código pode estar em acordos de instituições diferentes: aí não é repetido.
+    const p1 = normalizarTexto(dados.parceiro)
+    const p2 = normalizarTexto(e.parceiro)
+    if (p1 && p2 && p1 !== p2) return false
     const n2 = normalizarTexto(e[m.campoNumero]).replace(/[^a-z0-9]/g, '')
     if (num && n2) return num === n2
     return Boolean(tit) && normalizarTexto(e[m.campoTitulo]) === tit
