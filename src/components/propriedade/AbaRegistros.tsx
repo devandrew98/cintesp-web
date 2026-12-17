@@ -7,11 +7,14 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Input, Select } from '@/components/ui/Field'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { ImportarRegistros } from './ImportarRegistros'
+import { PreviaArquivo } from './Previa'
 import { RegistroForm } from './RegistroForm'
 import { excluirRegistro, listarRegistros, urlsAnexos } from '@/data/propriedade'
 import { usePermissoes } from '@/hooks/usePermissoes'
 import {
+  anexosVisiveis,
   campoDe,
+  SLOT_CAPA,
   rotuloOpcao,
   situacaoPrazo,
   valorExibicao,
@@ -44,7 +47,18 @@ function Prazo({ modelo, registro }: { modelo: ModeloRegistro; registro: Registr
   return null
 }
 
+/** Capa do cartão: a imagem anexada; sem ela, a miniatura da carta patente. */
+const capaDe = (r: RegistroPI) => r.anexos.find((a) => a.slot === 'imagem') ?? r.anexos.find((a) => a.slot === SLOT_CAPA)
+
 const tomStatus = (s: string) => (['concedido', 'vigente'].includes(s) ? 'green' : ['indeferido', 'cancelado'].includes(s) ? 'red' : ['encerrado', 'extinto', 'arquivado'].includes(s) ? 'slate' : 'blue')
+
+function SemCapa({ icone: Icone }: { icone: typeof Lightbulb }) {
+  return (
+    <span className="absolute inset-0 flex items-center justify-center text-slate-300 dark:text-slate-600">
+      <Icone className="h-10 w-10" />
+    </span>
+  )
+}
 
 /** Conteúdo das abas "Patentes" e "Acordos de Cooperação - ACTC". */
 export function AbaRegistros({ modelo, titulo, subtitulo }: { modelo: ModeloRegistro; titulo: string; subtitulo: string }) {
@@ -73,7 +87,7 @@ export function AbaRegistros({ modelo, titulo, subtitulo }: { modelo: ModeloRegi
     )
   }, [lista, busca, categoria, status, modelo])
 
-  const capas = filtrados.map((r) => r.anexos.find((a) => a.slot === 'imagem')?.caminho).filter((c): c is string => Boolean(c))
+  const capas = filtrados.map((r) => capaDe(r)?.caminho).filter((c): c is string => Boolean(c))
   const urlsCapas = useUrls(capas)
 
   const excluir = useMutation({
@@ -230,7 +244,10 @@ export function AbaRegistros({ modelo, titulo, subtitulo }: { modelo: ModeloRegi
           </label>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {filtrados.map((r) => {
-              const imagem = r.anexos.find((a) => a.slot === 'imagem')
+              const capa = capaDe(r)
+              const carta = r.anexos.find((a) => a.slot === 'carta')
+              // Foto aparece cortada pelo meio; a carta aparece a partir do topo da página.
+              const recorte = capa?.slot === 'imagem' ? 'object-center' : 'object-top'
               const Icone = modelo.tipo === 'patente' ? Lightbulb : Handshake
               return (
                 <div key={r.id} className="card relative flex flex-col overflow-hidden">
@@ -251,12 +268,12 @@ export function AbaRegistros({ modelo, titulo, subtitulo }: { modelo: ModeloRegi
                   <button type="button" onClick={() => setTela({ nome: 'detalhe', id: r.id })} className="flex flex-1 flex-col text-left">
                     {modelo.tipo === 'patente' && (
                       <div className="relative aspect-[16/9] w-full shrink-0 overflow-hidden bg-slate-100 dark:bg-slate-800">
-                        {imagem && urlsCapas?.get(imagem.caminho) ? (
-                          <img src={urlsCapas.get(imagem.caminho)} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+                        {capa && urlsCapas?.get(capa.caminho) ? (
+                          <img src={urlsCapas.get(capa.caminho)} alt="" loading="lazy" className={`absolute inset-0 h-full w-full object-cover ${recorte}`} />
+                        ) : !capa && carta ? (
+                          <PreviaArquivo anexo={carta} className="absolute inset-0 h-full w-full object-cover object-top" vazio={<SemCapa icone={Icone} />} />
                         ) : (
-                          <span className="absolute inset-0 flex items-center justify-center text-slate-300 dark:text-slate-600">
-                            <Icone className="h-10 w-10" />
-                          </span>
+                          <SemCapa icone={Icone} />
                         )}
                       </div>
                     )}
@@ -271,7 +288,7 @@ export function AbaRegistros({ modelo, titulo, subtitulo }: { modelo: ModeloRegi
                         {[r.dados.parceiro, r.dados.numero].filter(Boolean).join(' · ') || 'Sem número'}
                       </p>
                       <p className="mt-auto flex items-center gap-1 text-xs text-slate-400">
-                        <Paperclip className="h-3.5 w-3.5" /> {r.anexos.length} anexo(s)
+                        <Paperclip className="h-3.5 w-3.5" /> {anexosVisiveis(r.anexos).length} anexo(s)
                         {r.dados[modelo.campoFim] ? ` · vigência até ${r.dados[modelo.campoFim].split('-').reverse().join('/')}` : ''}
                       </p>
                     </div>
@@ -303,6 +320,9 @@ function Detalhe({
 }) {
   const urls = useUrls(r.anexos.map((a) => a.caminho))
   const imagem = r.anexos.find((a) => a.slot === 'imagem')
+  const carta = r.anexos.find((a) => a.slot === 'carta')
+  const miniatura = r.anexos.find((a) => a.slot === SLOT_CAPA)
+  const anexos = anexosVisiveis(r.anexos)
   const campoCat = campoDe(modelo, modelo.campoCategoria)!
   const campoSt = campoDe(modelo, modelo.campoStatus)!
   const preenchidos = modelo.campos.filter((c) => r.dados[c.id] && ![modelo.campoTitulo, modelo.campoCategoria, modelo.campoStatus].includes(c.id))
@@ -339,6 +359,23 @@ function Detalhe({
         </div>
       )}
 
+      {carta && (
+        <div className="card mb-4 p-3">
+          <p className="mb-2 text-xs font-medium text-slate-500">Carta patente (1ª página)</p>
+          <a href={urls?.get(carta.caminho)} target="_blank" rel="noopener noreferrer" title="Abrir a carta patente" className="flex justify-center">
+            {miniatura && urls?.get(miniatura.caminho) ? (
+              <img src={urls.get(miniatura.caminho)} alt="Prévia da carta patente" className="max-h-[32rem] max-w-full rounded-lg border border-slate-200 dark:border-slate-700" />
+            ) : (
+              <PreviaArquivo
+                anexo={carta}
+                className="max-h-[32rem] max-w-full rounded-lg border border-slate-200 dark:border-slate-700"
+                vazio={<span className="py-8 text-sm text-slate-400">Abrir arquivo</span>}
+              />
+            )}
+          </a>
+        </div>
+      )}
+
       <dl className="card mb-4 grid gap-4 p-5 text-sm sm:grid-cols-2">
         {preenchidos.map((c) => (
           <div key={c.id} className={c.inteiro ? 'sm:col-span-2' : undefined}>
@@ -359,11 +396,11 @@ function Detalhe({
 
       <div className="card p-5">
         <h3 className="mb-3 font-semibold text-slate-900 dark:text-white">Anexos</h3>
-        {r.anexos.length === 0 ? (
+        {anexos.length === 0 ? (
           <p className="text-sm text-slate-400">Nenhum arquivo anexado{podeGerenciar ? ' — use "Editar" para anexar.' : '.'}</p>
         ) : (
           <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
-            {r.anexos.map((a) => (
+            {anexos.map((a) => (
               <li key={a.id} className="flex flex-wrap items-center gap-3 py-2.5">
                 <FileText className="h-4 w-4 text-slate-400" />
                 <div className="min-w-0 flex-1">

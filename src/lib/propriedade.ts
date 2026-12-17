@@ -19,6 +19,10 @@ export interface Anexo {
 
 export type DadosRegistro = Record<string, string>
 
+/** Anexo gerado pelo sistema (miniatura da carta patente); não aparece nas listas nem na planilha. */
+export const SLOT_CAPA = 'capa'
+export const anexosVisiveis = (anexos: Anexo[]) => anexos.filter((a) => a.slot !== SLOT_CAPA)
+
 export interface RegistroPI {
   id: string
   tipo: TipoRegistro
@@ -358,6 +362,6 @@ export function valorExibicao(c: CampoRegistro, v: string | undefined): string {
 export function linhasExportacao(m: ModeloRegistro, registros: RegistroPI[]): Record<string, string>[] {
   return registros.map((r) => ({
     ...Object.fromEntries(m.campos.map((c) => [c.rotulo, valorExibicao(c, r.dados[c.id])])),
-    Anexos: r.anexos.map((a) => a.nome).join('; '),
+    Anexos: anexosVisiveis(r.anexos).map((a) => a.nome).join('; '),
   }))
 }

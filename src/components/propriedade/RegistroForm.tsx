@@ -6,6 +6,7 @@ import { Field, Input, Select, Textarea } from '@/components/ui/Field'
 import { salvarRegistro, TAMANHO_MAX_ANEXO_MB } from '@/data/propriedade'
 import {
   completarDados,
+  SLOT_CAPA,
   ehDuplicado,
   validarRegistro,
   vigenciaPrevista,
@@ -16,6 +17,7 @@ import {
   type RegistroPI,
   type SlotAnexo,
 } from '@/lib/propriedade'
+import { gerarPrevia } from '@/lib/previaArquivo'
 import { mensagemErro } from '@/lib/utils'
 
 /** Cadastro manual / edição de um registro (página inteira dentro da aba). */
@@ -49,15 +51,25 @@ export function RegistroForm({
   )
 
   const salvar = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
+      // A capa acompanha a carta patente: carta nova gera capa nova; carta retirada leva a capa junto.
+      const cartaNova = novos.find((n) => n.slot === 'carta')?.arquivo
+      const temCartaAntiga = manter.some((a) => a.slot === 'carta')
+      const mantidos = manter.filter((a) => a.slot !== SLOT_CAPA || (temCartaAntiga && !cartaNova))
+      const enviar = [...novos]
+      if (cartaNova) {
+        // Se o PDF não puder ser desenhado (protegido, corrompido), salva sem capa.
+        const capa = await gerarPrevia(cartaNova).catch(() => null)
+        if (capa) enviar.push({ slot: SLOT_CAPA, arquivo: new File([capa], 'capa.jpg', { type: 'image/jpeg' }) })
+      }
       const limpos = Object.fromEntries(Object.entries(dados).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v))
       return salvarRegistro({
         id: registro?.id,
         tipo: modelo.tipo,
         dados: completarDados(modelo, limpos),
-        manter,
-        novos,
-        remover: (registro?.anexos ?? []).filter((a) => !manter.some((m) => m.id === a.id)),
+        manter: mantidos,
+        novos: enviar,
+        remover: (registro?.anexos ?? []).filter((a) => !mantidos.some((m) => m.id === a.id)),
         criadoPor: adminId,
       })
     },
