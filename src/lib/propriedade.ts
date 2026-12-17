@@ -22,6 +22,9 @@ export type DadosRegistro = Record<string, string>
 /** Anexo gerado pelo sistema (miniatura da carta patente); não aparece nas listas nem na planilha. */
 export const SLOT_CAPA = 'capa'
 export const anexosVisiveis = (anexos: Anexo[]) => anexos.filter((a) => a.slot !== SLOT_CAPA)
+/** Arquivo que dá a prévia: a carta patente; se o PDF foi posto em "Outros anexos", o primeiro PDF. */
+export const anexoDaPrevia = (anexos: Anexo[]) =>
+  anexos.find((a) => a.slot === 'carta') ?? anexos.find((a) => a.slot === 'outros' && a.mime === 'application/pdf')
 
 export interface RegistroPI {
   id: string

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  anexoDaPrevia,
   categoriaPeloNumero,
   completarDados,
   ehDuplicado,
@@ -75,5 +76,12 @@ describe('patentes e acordos', () => {
     expect(a.avisos).toEqual([])
     expect(ehDuplicado(MODELO_ACORDO, ler('PPGEB').dados, [a.dados])).toBe(false)
     expect(ehDuplicado(MODELO_ACORDO, a.dados, [a.dados])).toBe(true)
+  })
+
+  it('escolhe a carta para a prévia; sem ela, um PDF dos outros anexos', () => {
+    const a = (slot: string, mime: string) => ({ id: slot, slot, nome: 'x', caminho: 'x', mime, tamanho: 1 })
+    expect(anexoDaPrevia([a('outros', 'application/pdf'), a('carta', 'application/pdf')])?.slot).toBe('carta')
+    expect(anexoDaPrevia([a('outros', 'application/pdf')])?.slot).toBe('outros')
+    expect(anexoDaPrevia([a('outros', 'application/zip'), a('imagem', 'image/png')])).toBeUndefined()
   })
 })

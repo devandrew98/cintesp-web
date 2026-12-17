@@ -12,6 +12,7 @@ import { RegistroForm } from './RegistroForm'
 import { excluirRegistro, listarRegistros, urlsAnexos } from '@/data/propriedade'
 import { usePermissoes } from '@/hooks/usePermissoes'
 import {
+  anexoDaPrevia,
   anexosVisiveis,
   campoDe,
   SLOT_CAPA,
@@ -245,7 +246,7 @@ export function AbaRegistros({ modelo, titulo, subtitulo }: { modelo: ModeloRegi
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {filtrados.map((r) => {
               const capa = capaDe(r)
-              const carta = r.anexos.find((a) => a.slot === 'carta')
+              const carta = anexoDaPrevia(r.anexos)
               // Foto aparece cortada pelo meio; a carta aparece a partir do topo da página.
               const recorte = capa?.slot === 'imagem' ? 'object-center' : 'object-top'
               const Icone = modelo.tipo === 'patente' ? Lightbulb : Handshake
@@ -320,7 +321,7 @@ function Detalhe({
 }) {
   const urls = useUrls(r.anexos.map((a) => a.caminho))
   const imagem = r.anexos.find((a) => a.slot === 'imagem')
-  const carta = r.anexos.find((a) => a.slot === 'carta')
+  const carta = anexoDaPrevia(r.anexos)
   const miniatura = r.anexos.find((a) => a.slot === SLOT_CAPA)
   const anexos = anexosVisiveis(r.anexos)
   const campoCat = campoDe(modelo, modelo.campoCategoria)!
@@ -361,10 +362,12 @@ function Detalhe({
 
       {carta && (
         <div className="card mb-4 p-3">
-          <p className="mb-2 text-xs font-medium text-slate-500">Carta patente (1ª página)</p>
-          <a href={urls?.get(carta.caminho)} target="_blank" rel="noopener noreferrer" title="Abrir a carta patente" className="flex justify-center">
+          <p className="mb-2 truncate text-xs font-medium text-slate-500">
+            {carta.slot === 'carta' ? 'Carta patente' : carta.nome} (1ª página)
+          </p>
+          <a href={urls?.get(carta.caminho)} target="_blank" rel="noopener noreferrer" title="Abrir o arquivo" className="flex justify-center">
             {miniatura && urls?.get(miniatura.caminho) ? (
-              <img src={urls.get(miniatura.caminho)} alt="Prévia da carta patente" className="max-h-[32rem] max-w-full rounded-lg border border-slate-200 dark:border-slate-700" />
+              <img src={urls.get(miniatura.caminho)} alt="Prévia do arquivo" className="max-h-[32rem] max-w-full rounded-lg border border-slate-200 dark:border-slate-700" />
             ) : (
               <PreviaArquivo
                 anexo={carta}
