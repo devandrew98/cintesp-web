@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Camera,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -57,6 +58,18 @@ const BORDA_STATUS: Record<StatusVistoria, string> = {
   nao_localizado: 'border-l-red-500',
 }
 
+/** Filtro de busca (texto) e projeto da tela. */
+function combinaBusca(i: ItemInventario, busca: string, projeto: string) {
+  if (projeto && (i.projetoNumero?.trim() || i.projetoNome) !== projeto) return false
+  const q = busca.trim().toLowerCase()
+  if (!q) return true
+  return [i.nome, i.numeroNotaFiscal, i.numeroSerie, i.fornecedor, i.projetoNumero, i.projetoNome, i.localizacao]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+    .includes(q)
+}
+
 /**
  * Inventário Patrimonial — levantamento dos bens dos laboratórios (fotos, dados
  * fiscais, status da vistoria) e geração do ofício de tombamento item a item.
@@ -79,6 +92,8 @@ export function InventarioPage() {
   const [preenchendoLocais, setPreenchendoLocais] = useState(false)
   const [aviso, setAviso] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null)
   const [ocupado, setOcupado] = useState<string | null>(null) // id do item com operação em curso
+  const [selecao, setSelecao] = useState<Set<string>>(new Set())
+  const [menuExportar, setMenuExportar] = useState(false)
 
   const { data: itens = [], isLoading, error } = useQuery({ queryKey: ['inventario'], queryFn: listarInventario })
 
@@ -96,18 +111,36 @@ export function InventarioPage() {
   }, [itens])
 
   const filtrados = useMemo(() => {
-    const q = busca.trim().toLowerCase()
-    return itens.filter((i) => {
-      if (filtroStatus !== 'todos' && i.statusVistoria !== filtroStatus) return false
-      if (filtroProjeto && (i.projetoNumero?.trim() || i.projetoNome) !== filtroProjeto) return false
-      if (!q) return true
-      return [i.nome, i.numeroNotaFiscal, i.numeroSerie, i.fornecedor, i.projetoNumero, i.projetoNome, i.localizacao]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase()
-        .includes(q)
-    })
+    return itens.filter(
+      (i) => (filtroStatus === 'todos' || i.statusVistoria === filtroStatus) && combinaBusca(i, busca, filtroProjeto),
+    )
   }, [itens, busca, filtroStatus, filtroProjeto])
+
+  // Seleção para exportar: vale entre páginas e filtros (ids excluídos somem sozinhos).
+  const selecionados = itens.filter((i) => selecao.has(i.id))
+  const todosListados = filtrados.length > 0 && filtrados.every((i) => selecao.has(i.id))
+
+  function alternar(ids: string[], marcar: boolean) {
+    setSelecao((atual) => {
+      const nova = new Set(atual)
+      for (const id of ids) {
+        if (marcar) nova.add(id)
+        else nova.delete(id)
+      }
+      return nova
+    })
+  }
+
+  // Exportar por status respeita a busca e o projeto, mas não o filtro de status da tela.
+  const porBuscaEProjeto = itens.filter((i) => combinaBusca(i, busca, filtroProjeto))
+  const porStatus = (s: StatusVistoria) => porBuscaEProjeto.filter((i) => i.statusVistoria === s)
+  const opcoesExportar = [
+    { rotulo: 'Selecionados', lista: selecionados, sufixo: '_selecionados' },
+    { rotulo: 'Todos os listados', lista: filtrados, sufixo: '' },
+    { rotulo: 'Somente localizados', lista: porStatus('localizado'), sufixo: '_localizados' },
+    { rotulo: 'Somente pendentes', lista: porStatus('pendente'), sufixo: '_pendentes' },
+    { rotulo: 'Somente não localizados', lista: porStatus('nao_localizado'), sufixo: '_nao_localizados' },
+  ]
 
   const totalPaginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA))
   const paginaAtual = Math.min(pagina, totalPaginas)
@@ -177,16 +210,17 @@ export function InventarioPage() {
     }
   }
 
-  async function exportar() {
+  async function exportar(lista: ItemInventario[], sufixo: string) {
+    setMenuExportar(false)
     setAviso(null)
     setOcupado('exportar')
     try {
       // Link da nota na planilha: o do Drive (permanente) ou, na falta dele, um link temporário (7 dias) do arquivo anexado.
-      const semDrive = filtrados.filter((i) => !i.notaFiscalLink && i.notaFiscalCaminho).map((i) => i.notaFiscalCaminho!)
+      const semDrive = lista.filter((i) => !i.notaFiscalLink && i.notaFiscalCaminho).map((i) => i.notaFiscalCaminho!)
       const linksNotas = await urlsDasNotas(semDrive, 7 * 24 * 3600).catch(() => new Map<string, string>())
-      const { bytes, fotosEmbutidas } = await exportarInventarioXlsx(filtrados, baixarFoto, linksNotas)
-      baixarArquivo(bytes, `Inventario_Patrimonial_${new Date().toISOString().slice(0, 10)}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-      setAviso({ tipo: 'ok', texto: `Planilha exportada: ${filtrados.length} itens, ${fotosEmbutidas} foto(s) incorporada(s).` })
+      const { bytes, fotosEmbutidas } = await exportarInventarioXlsx(lista, baixarFoto, linksNotas)
+      baixarArquivo(bytes, `Inventario_Patrimonial${sufixo}_${new Date().toISOString().slice(0, 10)}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      setAviso({ tipo: 'ok', texto: `Planilha exportada: ${lista.length} ite${lista.length === 1 ? 'm' : 'ns'}, ${fotosEmbutidas} foto(s) incorporada(s).` })
     } catch (e) {
       setAviso({ tipo: 'erro', texto: mensagemErro(e) })
     } finally {
@@ -229,9 +263,42 @@ export function InventarioPage() {
             <Button variant="secondary" icon={FileSpreadsheet} onClick={() => setImportando(true)}>
               Importar
             </Button>
-            <Button variant="secondary" icon={ocupado === 'exportar' ? Loader2 : Download} onClick={exportar} disabled={ocupado === 'exportar' || filtrados.length === 0}>
-              {ocupado === 'exportar' ? 'Exportando…' : 'Exportar .xlsx'}
-            </Button>
+            <div
+              className="relative"
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget)) setMenuExportar(false)
+              }}
+              onKeyDown={(e) => e.key === 'Escape' && setMenuExportar(false)}
+            >
+              <Button
+                variant="secondary"
+                icon={ocupado === 'exportar' ? Loader2 : Download}
+                onClick={() => setMenuExportar((v) => !v)}
+                disabled={ocupado === 'exportar' || itens.length === 0}
+                aria-expanded={menuExportar}
+              >
+                {ocupado === 'exportar' ? 'Exportando…' : 'Exportar .xlsx'}
+                <ChevronDown className="h-4 w-4" />
+              </Button>
+              {menuExportar && (
+                <div className="card absolute left-0 z-20 mt-1 w-64 p-1 shadow-lg sm:left-auto sm:right-0">
+                  {opcoesExportar.map((o) => (
+                    <button
+                      key={o.rotulo}
+                      type="button"
+                      // Safari não foca botão no clique; sem isto o menu fecharia antes de exportar.
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => void exportar(o.lista, o.sufixo)}
+                      disabled={o.lista.length === 0}
+                      className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-brand-50 disabled:opacity-40 disabled:hover:bg-transparent dark:text-slate-200 dark:hover:bg-brand-500/10"
+                    >
+                      {o.rotulo}
+                      <span className="text-xs text-slate-400">{o.lista.length}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <Button icon={Plus} onClick={abrirNovo}>
               Novo item
             </Button>
@@ -337,6 +404,26 @@ export function InventarioPage() {
         </div>
       ) : (
         <ul className="space-y-2">
+          <li className="flex flex-wrap items-center gap-3 px-4 text-sm text-slate-500">
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={todosListados}
+                onChange={(e) => alternar(filtrados.map((i) => i.id), e.target.checked)}
+              />
+              Selecionar todos os {filtrados.length} listados
+            </label>
+            {selecionados.length > 0 && (
+              <>
+                <span className="font-medium text-brand-600">
+                  {selecionados.length} selecionado{selecionados.length === 1 ? '' : 's'}
+                </span>
+                <button type="button" onClick={() => setSelecao(new Set())} className="underline">
+                  Limpar seleção
+                </button>
+              </>
+            )}
+          </li>
           {visiveis.map((i) => {
             const st = STATUS_VISTORIA[i.statusVistoria]
             const principal = fotoPrincipal(i)
@@ -351,6 +438,14 @@ export function InventarioPage() {
                   i.statusVistoria === 'localizado' && 'opacity-90',
                 )}
               >
+                <input
+                  type="checkbox"
+                  checked={selecao.has(i.id)}
+                  onChange={(e) => alternar([i.id], e.target.checked)}
+                  aria-label={`Selecionar ${i.nome}`}
+                  className="shrink-0 cursor-pointer"
+                />
+
                 <button
                   onClick={() => setVendoId(i.id)}
                   className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-slate-100 dark:bg-slate-800"
